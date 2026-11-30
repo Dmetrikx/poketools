@@ -114,12 +114,11 @@ export function sources(ctx: Ctx): Bound[] {
 type Hook<K extends keyof Modifier> = NonNullable<Modifier[K]>
 
 /** Each active modifier implementing this hook, with its source. */
-export function each<K extends keyof Modifier>(ctx: Ctx, key: K, skipSlot?: Slot): [Source, Hook<K>][] {
+export function each<K extends keyof Modifier>(ctx: Ctx, key: K): [Source, Hook<K>][] {
   const out: [Source, Hook<K>][] = []
   for (const b of sources(ctx)) {
     const f = b.fx.modifiers?.[key]
     if (!f) continue
-    if (skipSlot && b.src.slot?.id === skipSlot.id) continue
     out.push([b.src, f as Hook<K>])
   }
   return out

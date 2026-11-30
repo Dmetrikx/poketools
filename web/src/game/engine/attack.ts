@@ -1,6 +1,6 @@
 import type { CatalogAttack } from '../catalog/types'
 import { emit } from './events'
-import type { AttackImpl, AttackX, DamageEvent } from './impl'
+import type { AttackImpl, AttackX, DamageEvent, Source } from './impl'
 import { allowed, cardImpl, each } from './modifiers'
 import { ask } from './prompt'
 import { coin } from './rng'
@@ -18,13 +18,16 @@ export type DamageOptions = Pick<DamageEvent, 'ignoreWeakness' | 'ignoreResistan
  *   base → + attacker bonuses (before Weakness and Resistance)
  *        → ×Weakness → −Resistance (opponent's Active only)
  *        → − reductions (after Weakness and Resistance) → prevention.
- * With ignoreDefenderEffects, modifiers on the target itself are skipped.
+ * With ignoreDefenderEffects, reductions and prevention are skipped whatever
+ * card they come from (only rules, like Tera's, stay): they are effects on
+ * the target. Bonuses and penalties to the attacker's damage, and changes to
+ * Weakness, aren't (Compendium #2424, #2346, #876).
  */
 export function attackDamage(ctx: Ctx, ev: DamageEvent, base: number): number {
   if (base <= 0) return 0
-  const skip = ev.ignoreDefenderEffects ? ev.target : undefined
+  const counts = (src: Source) => !ev.ignoreDefenderEffects || src.kind === 'rule'
   let dmg = base
-  for (const [src, f] of each(ctx, 'damageDealt', skip)) dmg += f(src, ctx, ev)
+  for (const [src, f] of each(ctx, 'damageDealt')) dmg += f(src, ctx, ev)
   if (ev.toActive) {
     const types = topCard(ctx, ev.attacker).types ?? []
     const w = weaknessOf(ctx, ev.target)
@@ -32,9 +35,9 @@ export function attackDamage(ctx: Ctx, ev: DamageEvent, base: number): number {
     const r = topCard(ctx, ev.target).resistance
     if (!ev.ignoreResistance && r && types.includes(r.type)) dmg -= Number(/(\d+)/.exec(r.value)?.[1] ?? 30)
   }
-  for (const [src, f] of each(ctx, 'damageTaken', skip)) dmg -= f(src, ctx, ev)
+  for (const [src, f] of each(ctx, 'damageTaken')) if (counts(src)) dmg -= f(src, ctx, ev)
   dmg = Math.max(0, dmg)
-  if (dmg && each(ctx, 'preventDamage', skip).some(([src, f]) => f(src, ctx, ev))) return 0
+  if (dmg && each(ctx, 'preventDamage').some(([src, f]) => counts(src) && f(src, ctx, ev))) return 0
   return dmg
 }
 
@@ -59,7 +62,7 @@ export function hit(a: AttackX, target: Slot, amount: number, opts: DamageOption
   }
   if (slotOwner(ctx, target) !== a.me) {
     target.hitBy = { turn: ctx.s.turn, player: a.me, attacker: a.attacker.id }
-    a.hits.push({ target, damage: dmg })
+    a.hits.push({ target, damage: dmg, wasActive: ev.toActive })
   }
   return dmg
 }
@@ -126,7 +129,6 @@ function* attackOnce(ctx: Ctx, attacker: Slot, cardId: string, attack: CatalogAt
   const s = ctx.s
   const p = slotOwner(ctx, attacker)
   log(ctx, p, `${slotName(ctx, attacker)} uses ${attack.name}.`)
-  thisTurn(ctx).attacks.push({ slot: attacker.id, name: attack.name })
 
   const a = attackX(ctx, attacker, attack)
   let fails = false
@@ -138,10 +140,15 @@ function* attackOnce(ctx: Ctx, attacker: Slot, cardId: string, attack: CatalogAt
       fails = true
     }
   }
-  if (!fails) yield* runAttack(ctx, attacker, cardId, attack, a)
+  if (!fails) {
+    // An attack Confusion stopped wasn't used (Compendium #849).
+    thisTurn(ctx).attacks.push({ slot: attacker.id, name: attack.name })
+    yield* runAttack(ctx, attacker, cardId, attack, a)
+  }
 
-  for (const h of a.hits) yield* emit(ctx, { type: 'damagedByAttack', target: h.target, attacker, damage: h.damage })
+  // The attack's own effects finish before "damaged by an attack" triggers (Compendium #2125).
   yield* emit(ctx, { type: 'attackDone', attacker })
+  for (const h of a.hits) yield* emit(ctx, { type: 'damagedByAttack', attacker, ...h })
 
   const defenderId = a.defender?.id
   yield* resolveKnockOuts(ctx, true)

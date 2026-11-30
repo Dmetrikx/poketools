@@ -291,11 +291,20 @@ export function leftActive(ctx: Ctx, slot: Slot): void {
   ctx.s.markers = ctx.s.markers.filter(m => m.slot !== slot.id || m.sticky)
 }
 
+/** A Pokémon left play: effects on it end, and if it comes back it's a new Pokémon (Compendium #317). */
+export function forgetSlot(ctx: Ctx, slot: Slot): void {
+  ctx.s.markers = ctx.s.markers.filter(m => m.slot !== slot.id)
+  const t = thisTurn(ctx)
+  // Uses limited across Pokémon ("can't use more than 1 …") still count.
+  t.abilities = t.abilities.filter(u => u.slot !== slot.id || u.group)
+  t.movedToActive = t.movedToActive.filter(id => id !== slot.id)
+}
+
 /** Moves a Pokémon and everything attached to its owner's discard pile. */
 export function discardSlot(ctx: Ctx, slot: Slot): void {
   const p = slotOwner(ctx, slot)
   const pl = ctx.s.players[p]
-  ctx.s.markers = ctx.s.markers.filter(m => m.slot !== slot.id)
+  forgetSlot(ctx, slot)
   if (pl.active?.id === slot.id) pl.active = null
   else pl.bench = pl.bench.filter(s => s.id !== slot.id)
   for (const uid of slotCards(slot)) pl.discard.push(uid)
