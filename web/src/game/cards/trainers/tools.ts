@@ -37,10 +37,12 @@ defineCard('SCR-137', { trainer: { modifiers: {
 
 // Handheld Fan: If the Pokémon this card is attached to is in the Active Spot and is damaged by an
 // attack from your opponent's Pokémon (even if it is Knocked Out), move an Energy from the Attacking
-// Pokémon to 1 of your opponent's Benched Pokémon.
+// Pokémon to 1 of your opponent's Benched Pokémon. Nothing moves if the Attacking Pokémon left play
+// (Compendium #2091), and it can't move to itself (#2400).
 defineCard('TWM-150', { trainer: { on: { *damagedByAttack(x, ev) {
-  if (!x.self || ev.target.id !== x.self.id || !isActive(x, x.self) || ownerOfSlot(x, ev.attacker) === x.me) return
-  const bench = sel.bench(x, x.opp)
+  if (!x.self || ev.target.id !== x.self.id || !ev.wasActive || ownerOfSlot(x, ev.attacker) === x.me) return
+  if (!sel.inPlayOf(x, x.opp).some(s => s.id === ev.attacker.id)) return
+  const bench = sel.bench(x, x.opp).filter(s => s.id !== ev.attacker.id)
   if (!ev.attacker.energy.length || !bench.length) return
   const [uid] = yield* chooseCards(x, { title: 'Handheld Fan: move an Energy from the Attacking Pokémon', options: ev.attacker.energy })
   const [to] = yield* choosePokemon(x, { title: 'To 1 of your opponent\'s Benched Pokémon', options: bench })
@@ -59,7 +61,7 @@ defineCard('JTG-151', { trainer: { modifiers: {
 // Lucky Helmet: If the Pokémon this card is attached to is in the Active Spot and is damaged by an
 // attack from your opponent's Pokémon (even if it is Knocked Out), draw 2 cards.
 defineCard('TWM-158', { trainer: { on: { damagedByAttack(x, ev) {
-  if (x.self && ev.target.id === x.self.id && isActive(x, x.self) && ownerOfSlot(x, ev.attacker) !== x.me) draw(x, 2)
+  if (x.self && ev.target.id === x.self.id && ev.wasActive && ownerOfSlot(x, ev.attacker) !== x.me) draw(x, 2)
 } } } })
 
 // Powerglass: At the end of your turn (after your attack), if the Pokémon this card is attached to
@@ -75,7 +77,7 @@ defineCard('SFA-63', { trainer: { on: { *turnEnd(x, ev) {
 // Punk Helmet: If the {D} Pokémon this card is attached to is in the Active Spot and is damaged by an
 // attack from your opponent's Pokémon (even if it is Knocked Out), place 4 damage counters on the Attacking Pokémon.
 defineCard('PFL-92', { trainer: { on: { damagedByAttack(x, ev) {
-  if (x.self && ev.target.id === x.self.id && isActive(x, x.self) && ownerOfSlot(x, ev.attacker) !== x.me && is(x, x.self, sel.ofType('Darkness'))) {
+  if (x.self && ev.target.id === x.self.id && ev.wasActive && ownerOfSlot(x, ev.attacker) !== x.me && is(x, x.self, sel.ofType('Darkness'))) {
     placeCounters(x, ev.attacker, 4)
   }
 } } } })

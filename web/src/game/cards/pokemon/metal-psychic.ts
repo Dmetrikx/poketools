@@ -3,19 +3,19 @@
 // Rayquaza ex, Ethan's Ho-Oh ex, Iron Thorns ex).
 
 import {
-  attachEnergy, chooseCards, choosePokemon, damage, damageActive, defineCard, draw, heal, log, may, matching,
-  moveCards, moveEnergy, placeCounters, removePokemon, searchToBench, searchToHand, sel, selfDamage, shuffleDeck,
-  type AbilityImpl,
+  attachEnergy, chooseCards, choosePokemon, damage, damageActive, defineCard, draw, energyAlternatives, heal, log,
+  matching, may, moveCards, moveEnergy, placeCounters, removePokemon, searchToBench, searchToHand, sel, selfDamage,
+  shuffleDeck, type AbilityImpl, type Slot,
 } from '../fx'
 import { attachFromTop, hitPlus, hitTimes, takesLessNextTurn } from './common'
 
-const { bench, energyCount, energyOn, inPlayOf, is, isActive, ownerOfSlot } = sel
+const { bench, energyCount, inPlayOf, is, isActive, ownerOfSlot } = sel
 
 // Genesect ex — Metallic Signal: Once during your turn, you may search your deck for up to 2
 // Evolution {M} Pokémon… Protect Charge: During your opponent's next turn, this Pokémon takes 30
 // less damage from attacks (after applying Weakness and Resistance).
 defineCard('BLK-67', {
-  abilities: { 'Metallic Signal': { *use(x) {
+  abilities: { 'Metallic Signal': { canUse: sel.hasDeck, *use(x) {
     yield* searchToHand(x, { filter: sel.and(sel.evolutionPokemon, sel.ofType('Metal')), max: 2, title: 'Choose up to 2 Evolution {M} Pokémon' })
   } } },
   attacks: { *'Protect Charge'(a) { damageActive(a, a.base); takesLessNextTurn(a, 30) } },
@@ -104,8 +104,9 @@ defineCard('DLR-84', {
     yield* attachFromTop(x, 4, sel.basicEnergy(), 1, () => [self], 'Attach a Basic Energy to this Pokémon')
   } } } },
   attacks: { *'Storm Emerald'(a) {
-    const n = inPlayOf(a, a.me).reduce((sum, s) => sum + new Set([...energyOn(a, s, 'Fire'), ...energyOn(a, s, 'Lightning')]).size, 0)
-    hitTimes(a, n)
+    // Energy provided, not cards (Compendium #2237).
+    const units = (s: Slot, uid: number) => Math.max(...energyAlternatives(a, s, uid).map(alt => alt.filter(t => t === 'Fire' || t === 'Lightning' || t === 'Any').length))
+    hitTimes(a, inPlayOf(a, a.me).reduce((sum, s) => sum + s.energy.reduce((n, uid) => n + units(s, uid), 0), 0))
   } },
 })
 

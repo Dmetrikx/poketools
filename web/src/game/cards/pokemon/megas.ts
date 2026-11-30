@@ -3,10 +3,10 @@
 // and Mew Box (Mega Latias ex, Unown, Iron Crown ex).
 
 import {
-  addMarker, applyCondition, attachEnergy, chooseCards, choosePokemon, damage, damageActive, defineCard,
-  discardAllEnergy, discardAttached, discardFromHand, draw, flip, gust, heal, isFirstTurn, matching,
-  may, moveCards, moveEnergy, placeCounters, searchDeck, searchToBench, searchToHand, sel, selfDamage, shuffleDeck,
-  switchOwn, thisTurn, topCards, log, nameOf,
+  addMarker, applyCondition, attachEnergy, chooseCards, chooseEnergy, choosePokemon, damage, damageActive,
+  defineCard, discardAllEnergy, discardAttached, discardFromHand, draw, flip, gust, heal, isFirstTurn, log,
+  matching, may, moveCards, moveEnergy, nameOf, placeCounters, searchAnyToHand, searchDeck, searchToBench,
+  searchToHand, sel, selfDamage, shuffleDeck, switchOwn, thisTurn, topCards,
 } from '../fx'
 import { EXTRA_PRIZE, cantUseNextTurn, defenderCantRetreat, defenderDealsLess, hitPlus, hitTimes } from './common'
 
@@ -26,7 +26,7 @@ defineCard('PFL-13', { attacks: { *'Inferno X'(a) {
 // Mega Charizard Y ex — Explosion Y: Discard 3 Energy from this Pokémon, and this attack does 280
 // damage to 1 of your opponent's Pokémon.
 defineCard('ASC-22', { attacks: { *'Explosion Y'(a) {
-  const picks = yield* chooseCards(a, { title: 'Discard 3 Energy from this Pokémon', options: a.attacker.energy, min: 3, max: 3 })
+  const picks = yield* chooseEnergy(a, a.attacker, 3, 'Discard 3 Energy from this Pokémon')
   yield* discardAttached(a, picks)
   const [t] = yield* choosePokemon(a, { title: 'Do 280 damage to 1 of your opponent\'s Pokémon', options: inPlayOf(a, a.opp) })
   if (t) damage(a, t, 280)
@@ -67,11 +67,12 @@ defineCard('CRI-22', {
     },
   } },
   attacks: { *'Ninja Spinner'(a) {
+    // A copy with no {W} Energy can still choose the bonus (Compendium #2352, #2370).
     const water = energyOn(a, a.attacker, 'Water')
     let bonus = 0
-    if (water.length && (yield* may(a, 'Put a {W} Energy into your hand for 80 more damage?'))) {
+    if ((yield* may(a, 'Put a {W} Energy into your hand for 80 more damage?'))) {
       const [uid] = yield* chooseCards(a, { title: 'Put a {W} Energy into your hand', options: water })
-      moveCards(a, [uid], 'hand')
+      if (uid !== undefined) moveCards(a, [uid], 'hand')
       bonus = 80
     }
     hitPlus(a, bonus)
@@ -90,12 +91,10 @@ defineCard('30C-21', { attacks: { *'Stealthy Slash'(a) {
 defineCard('TWM-106', { attacks: {
   *'Shinobi Blade'(a) {
     damageActive(a, a.base)
-    const picks = yield* searchDeck(a, { filter: sel.any, title: 'You may choose a card' })
-    moveCards(a, picks, 'hand')
-    shuffleDeck(a, a.me)
+    if (sel.hasDeck(a) && (yield* may(a, 'Search your deck for a card?'))) yield* searchAnyToHand(a, { title: 'Choose a card' })
   },
   *'Mirage Barrage'(a) {
-    const picks = yield* chooseCards(a, { title: 'Discard 2 Energy from this Pokémon', options: a.attacker.energy, min: 2, max: 2 })
+    const picks = yield* chooseEnergy(a, a.attacker, 2, 'Discard 2 Energy from this Pokémon')
     yield* discardAttached(a, picks)
     const targets = yield* choosePokemon(a, { title: 'Do 120 damage to 2 of your opponent\'s Pokémon', options: inPlayOf(a, a.opp), min: 2, max: 2 })
     for (const t of targets) damage(a, t, 120)
@@ -146,7 +145,7 @@ defineCard('PFL-83', { attacks: { *'Run Around'(a) { yield* switchOwn(a) } } })
 defineCard('SCR-118', {
   abilities: { 'Fan Call': {
     group: 'Fan Call',
-    canUse: x => isFirstTurn(x, x.me),
+    canUse: x => isFirstTurn(x, x.me) && sel.hasDeck(x),
     *use(x) { yield* searchToHand(x, { filter: sel.and(sel.ofType('Colorless'), sel.hpAtMost(100)), max: 3, title: 'Choose up to 3 {C} Pokémon with 100 HP or less' }) },
   } },
   attacks: { *'Assault Landing'(a) { if (a.s.stadium !== null) damageActive(a, a.base) } },
@@ -193,7 +192,7 @@ defineCard('MEG-73', {
 // 1 Lunar Cycle Ability each turn.
 defineCard('MEG-74', { abilities: { 'Lunar Cycle': {
   group: 'Lunar Cycle',
-  canUse: x => inPlayOf(x, x.me, sel.named('Solrock')).length > 0 && matching(x, x.s.players[x.me].hand, sel.basicEnergy('Fighting')).length > 0,
+  canUse: x => sel.hasDeck(x) && inPlayOf(x, x.me, sel.named('Solrock')).length > 0 && matching(x, x.s.players[x.me].hand, sel.basicEnergy('Fighting')).length > 0,
   *use(x) {
     yield* discardFromHand(x, { filter: sel.basicEnergy('Fighting'), min: 1, max: 1, title: 'Discard a Basic {F} Energy' })
     draw(x, 3)
@@ -255,7 +254,7 @@ defineCard('PFL-67', { attacks: { *'Call for Family'(a) { yield* searchToBench(a
 // Basic {D} Energy card and attach it to 1 of your Benched {D} Pokémon. Then, shuffle your deck. If you
 // attached Energy to a Pokémon in this way, place 2 damage counters on that Pokémon.
 defineCard('PFL-68', { abilities: { 'Sinister Surge': {
-  canUse: x => bench(x, x.me, sel.ofType('Darkness')).length > 0,
+  canUse: x => sel.hasDeck(x) && bench(x, x.me, sel.ofType('Darkness')).length > 0,
   *use(x) {
     const [uid] = yield* searchDeck(x, { filter: sel.basicEnergy('Darkness'), title: 'Choose a Basic {D} Energy' })
     if (uid !== undefined) {

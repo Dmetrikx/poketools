@@ -2,8 +2,8 @@
 // Rellor, Rabsca, Applin, Thwackey, Goldeen).
 
 import {
-  chooseCards, choosePokemon, damageActive, defineCard, discardAttached, draw, flip, moveCards, placeCounters,
-  searchDeck, searchToHand, sel, selfDamage, shuffleDeck, type AbilityImpl,
+  choosePokemon, damageActive, defineCard, discardEnergy, draw, flip, may, placeCounters, searchAnyToHand,
+  searchToHand, sel, selfDamage, type AbilityImpl,
 } from '../fx'
 import { festivalLead } from './crustle-hydrapple'
 import { cantAttackNextTurn, discardWithAbility, hitPlus } from './common'
@@ -25,9 +25,7 @@ defineCard('PBL-34', {
   abilities: { [SNEAK]: hideNSneak },
   attacks: { *'Puppet Pull'(a) {
     damageActive(a, a.base)
-    const picks = yield* searchDeck(a, { filter: sel.any, title: 'You may choose a card' })
-    moveCards(a, picks, 'hand')
-    shuffleDeck(a, a.me)
+    if (sel.hasDeck(a) && (yield* may(a, 'Search your deck for a card?'))) yield* searchAnyToHand(a, { title: 'Choose a card' })
   } },
 })
 
@@ -83,8 +81,8 @@ defineCard('TWM-44', {
     damageActive(a, a.base)
     const d = active(a, a.opp)
     if (!d || !d.energy.length || !flip(a)) return
-    const [uid] = yield* chooseCards(a, { title: 'Discard an Energy from the Defending Pokémon', options: d.energy })
-    if (uid !== undefined) yield* discardAttached(a, [uid])
+    // discardEnergy checks for Mist Energy and the like (Compendium #2222).
+    yield* discardEnergy(a, d, { n: 1, title: 'Discard an Energy from the Defending Pokémon' })
   } },
 })
 
@@ -111,11 +109,7 @@ defineCard('TWM-126', { attacks: { *'Find a Friend'(a) { yield* searchToHand(a, 
 // Thwackey — Boom Boom Groove: Once during your turn, if your Active Pokémon has the Festival Lead
 // Ability, you may search your deck for a card and put it into your hand. Then, shuffle your deck.
 defineCard('TWM-15', { abilities: { 'Boom Boom Groove': {
-  canUse: x => { const a = active(x, x.me); return !!a && (sel.card(x, a).abilities ?? []).some(ab => ab.name === 'Festival Lead') },
-  *use(x) {
-    const picks = yield* searchDeck(x, { filter: sel.any, title: 'Choose a card' })
-    moveCards(x, picks, 'hand')
-    shuffleDeck(x, x.me)
-  },
+  canUse: x => { const a = active(x, x.me); return sel.hasDeck(x) && !!a && (sel.card(x, a).abilities ?? []).some(ab => ab.name === 'Festival Lead') },
+  *use(x) { yield* searchAnyToHand(x, { title: 'Choose a card' }) },
 } } })
 

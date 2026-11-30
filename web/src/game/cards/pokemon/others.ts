@@ -8,6 +8,7 @@ import {
   placeCounters, putOntoBench, reaches, removeConditions, searchDeck, searchToHand, sel, selfDamage, shuffleDeck,
   switchActive, type AbilityImpl, type AttackX,
 } from '../fx'
+import type { EnergyType } from '../../catalog/types'
 import { abilityImpl } from '../../engine/modifiers'
 import {
   CROWN_OPAL, NO_ITEMS, SHIELDED, cantAttackNextTurn, defenderCantRetreat, hitPlus, hitTimes, takesLessNextTurn,
@@ -128,7 +129,8 @@ defineCard('ASC-39', { abilities: { Damp: { modifiers: {
 defineCard('TEF-78', {
   abilities: { 'Midnight Fluttering': { modifiers: {
     noAbilities: (src, ctx, slot, ability) => !!src.slot && isActive(ctx, src.slot) && isActive(ctx, slot) &&
-      ownerOfSlot(ctx, slot) !== src.player && ability !== 'Midnight Fluttering',
+      // Hide 'n' Sneak takes precedence (Compendium #2426).
+      ownerOfSlot(ctx, slot) !== src.player && ability !== 'Midnight Fluttering' && ability !== "Hide 'n' Sneak",
   } } },
   attacks: { *'Hex Hurl'(a) {
     damageActive(a, a.base)
@@ -197,7 +199,7 @@ defineCard('MEP-86', { abilities: { 'Dopey Face': { modifiers: {
 const CYNTHIA = sel.tagged("Cynthia's")
 
 // Cynthia's Gabite — Champion's Call: Once during your turn, you may search your deck for a Cynthia's Pokémon…
-defineCard('DRI-103', { abilities: { "Champion's Call": { *use(x) { yield* searchToHand(x, { filter: CYNTHIA, title: "Choose a Cynthia's Pokémon" }) } } } })
+defineCard('DRI-103', { abilities: { "Champion's Call": { canUse: sel.hasDeck, *use(x) { yield* searchToHand(x, { filter: CYNTHIA, title: "Choose a Cynthia's Pokémon" }) } } } })
 
 // Cynthia's Garchomp ex — Corkscrew Dive: You may draw cards until you have 6 cards in your hand.
 // Draconic Buster: Discard all Energy from this Pokémon.
@@ -234,7 +236,7 @@ defineCard('DRI-32', { attacks: { *Ember(a) {
 } } })
 
 // Ethan's Quilava — Bonded by the Journey: Once during your turn, you may search your deck for an Ethan's Adventure card…
-defineCard('DRI-33', { abilities: { 'Bonded by the Journey': { *use(x) { yield* searchToHand(x, { filter: sel.named("Ethan's Adventure"), title: "Choose an Ethan's Adventure" }) } } } })
+defineCard('DRI-33', { abilities: { 'Bonded by the Journey': { canUse: sel.hasDeck, *use(x) { yield* searchToHand(x, { filter: sel.named("Ethan's Adventure"), title: "Choose an Ethan's Adventure" }) } } } })
 
 // Ethan's Typhlosion — Buddy Blast: This attack does 60 more damage for each Ethan's Adventure card in your discard pile.
 defineCard('DRI-34', { attacks: { *'Buddy Blast'(a) { hitPlus(a, 60 * matching(a, a.s.players[a.me].discard, sel.named("Ethan's Adventure")).length) } } })
@@ -317,7 +319,8 @@ defineCard('DRI-22', { attacks: { *Nutrients(a) {
 defineCard('DRI-23', { attacks: {
   *'Oil Salvo'(a) {
     const picks = yield* distribute(a, 'Choose 1 of your opponent\'s Pokémon 6 times', inPlayOf(a, a.opp), 6)
-    for (const [slot, n] of picks) for (let i = 0; i < n; i++) damage(a, slot, 20, { ignoreWeakness: true, ignoreResistance: true })
+    // One attack: each Pokémon's damage is added up before reductions (Compendium #2161).
+    for (const [slot, n] of picks) damage(a, slot, 20 * n, { ignoreWeakness: true, ignoreResistance: true })
   },
   *'Aroma Shot'(a) { damageActive(a, a.base); removeConditions(a, a.attacker) },
 } })
@@ -431,8 +434,18 @@ defineCard('30C-83', { attacks: { *'Aura Sphere'(a) { damageActive(a, a.base); y
 defineCard('30C-121', { attacks: { *'Elemental Blast'(a) {
   damageActive(a, a.base)
   const picked: number[] = []
-  for (const [t, symbol] of [['Fire', 'R'], ['Water', 'W'], ['Lightning', 'L']] as const) {
-    const options = a.attacker.energy.filter(u => !picked.includes(u) && energyAlternatives(a, a.attacker, u).some(alt => alt.includes(t) || alt.includes('Any')))
+  const can = (u: number, t: EnergyType) => energyAlternatives(a, a.attacker, u).some(alt => alt.includes(t) || alt.includes('Any'))
+  /** The most cards that can be discarded for these types, one each. */
+  const most = (types: readonly EnergyType[], used: number[]): number => {
+    if (!types.length) return 0
+    const [t, ...rest] = types
+    return Math.max(most(rest, used), ...a.attacker.energy.filter(u => !used.includes(u) && can(u, t)).map(u => 1 + most(rest, [...used, u])))
+  }
+  const types = ['Fire', 'Water', 'Lightning'] as const
+  for (const [i, symbol] of ['R', 'W', 'L'].entries()) {
+    // A card that provides every type can't be picked where it would mean discarding fewer (Compendium #2446).
+    const best = most(types.slice(i), picked)
+    const options = a.attacker.energy.filter(u => !picked.includes(u) && can(u, types[i]) && 1 + most(types.slice(i + 1), [...picked, u]) === best)
     const [uid] = yield* chooseCards(a, { title: `Discard a {${symbol}} Energy`, options })
     if (uid !== undefined) picked.push(uid)
   }
