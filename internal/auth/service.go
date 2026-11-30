@@ -111,6 +111,34 @@ func (s *Service) Login(ctx context.Context, email, password string) (*User, str
 	return u, token, nil
 }
 
+// EnsureUser returns the account with the given email, creating it if needed.
+// An account it creates has no password hash, so nobody can log in to it with
+// a password. It backs the development auto-login; see StartSession.
+func (s *Service) EnsureUser(ctx context.Context, email string) (*User, error) {
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.repo.GetUserByEmail(ctx, email)
+	if err == nil {
+		return u, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return nil, fmt.Errorf("get user: %w", err)
+	}
+	u = &User{ID: uuid.NewString(), Email: email, CreatedAt: s.now()}
+	if err := s.repo.CreateUser(ctx, u); err != nil {
+		return nil, fmt.Errorf("create user: %w", err)
+	}
+	return u, nil
+}
+
+// StartSession logs a user in without checking credentials and returns the
+// raw session token. Only the development auto-login may use it.
+func (s *Service) StartSession(ctx context.Context, userID string) (string, error) {
+	return s.createSession(ctx, userID)
+}
+
 // Logout deletes the session backing the given raw token, if any.
 func (s *Service) Logout(ctx context.Context, token string) error {
 	if err := s.repo.DeleteSession(ctx, hashToken(token)); err != nil {

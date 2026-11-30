@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -20,10 +21,17 @@ type AuthHandler struct {
 	svc         *auth.Service
 	allowSignup bool
 	isDev       bool
+	devUser     *auth.User // see SetDevUser
 }
 
 func NewAuthHandler(svc *auth.Service, allowSignup, isDev bool) *AuthHandler {
 	return &AuthHandler{svc: svc, allowSignup: allowSignup, isDev: isDev}
+}
+
+// SetDevUser turns on auto-login: Me logs any visitor without a live session
+// in as u. Development only (config.DevUser); call it before serving.
+func (h *AuthHandler) SetDevUser(u *auth.User) {
+	h.devUser = u
 }
 
 type credentials struct {
@@ -94,11 +102,24 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 
 // Me handles GET /api/auth/me. It is public and always 200, so the frontend
 // can learn both whether it is logged in and whether signups are open
-// without provoking a 401.
+// without provoking a 401. With a dev user set, it also logs in visitors who
+// have no live session; a live session for any account is left alone.
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	var user *auth.User
-	if c, err := r.Cookie(sessionCookieName); err == nil {
-		user, _ = h.svc.Authenticate(r.Context(), c.Value)
+	c, err := r.Cookie(sessionCookieName)
+	if err == nil {
+		user, err = h.svc.Authenticate(r.Context(), c.Value)
+	}
+	// Not on other errors: a failed lookup mustn't replace a live session.
+	noSession := errors.Is(err, http.ErrNoCookie) || errors.Is(err, auth.ErrNotFound)
+	if h.devUser != nil && noSession {
+		token, err := h.svc.StartSession(r.Context(), h.devUser.ID)
+		if err != nil {
+			slog.Error("dev auto-login", "err", err)
+		} else {
+			user = h.devUser
+			h.setSessionCookie(w, token, int(auth.SessionTTL.Seconds()))
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":        user,

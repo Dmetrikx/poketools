@@ -11,7 +11,8 @@ It follows the same layout and conventions as the user's other projects started 
 ## Quick Start Commands
 
 ```bash
-make dev              # Run backend + frontend concurrently (port 8080 + 5173)
+make dev              # Run backend + frontend (port 8080 + 5173), auto-logged in with sample decks
+                      # (DEV_USER= make dev: normal login page)
 make dev-backend      # Build + exec the Go API server (refuses if :8080 is taken)
 make dev-frontend     # Vite dev server only (port 5173)
 make kill-stale       # Kill a leftover dev server holding :8080
@@ -43,6 +44,7 @@ make deploy-logs      # fly logs
 - **SQLite pragmas go in the DSN** (`repository.Open`), never `db.Exec`. `foreign_keys` and `busy_timeout` are per-connection; Exec only configures one pooled connection.
 - **The `/*` SPA route stays outside `RequireAuth`.** The login page is served by it. And its fallback rewrites to `/`, not `/index.html` (FileServer redirects `/index.html` → `./`, which loops on nested routes).
 - **Only `sha256(token)` is stored for sessions.** The raw token exists only in the `poketools_session` cookie (HttpOnly, SameSite=Lax, Secure outside development).
+- **Auto-login needs `DEV_USER` *and* `ENV=development`.** `ENV` defaults to development, so `DEV_USER` must never have a default in the code or be set in `fly.toml` or the Dockerfile; only `make dev-backend` sets it. `config.Load` clears `DevUser` / `DevCatalog` in any other environment. `auth.Service.StartSession` checks no credentials: only the dev auto-login in `AuthHandler.Me` may call it.
 - **Secrets go through `fly secrets set`**, never `[env]` in fly.toml. Never bulk-import a `.env` into fly secrets.
 
 ### Key Design Decisions
@@ -66,6 +68,7 @@ cmd/server/main.go
   ├─ api.NewAuthHandler(authSvc, cfg.AllowSignup, cfg.IsDevelopment())
   ├─ card.NewService(tcgdex.New()) → api.NewCardHandler
   ├─ deck.NewService(sqlitedb.NewDeckRepository(db), cardSvc) → api.NewDeckHandler
+  ├─ if cfg.DevUser: authSvc.EnsureUser → authHandler.SetDevUser → devseed.Seed (if cfg.DevCatalog)
   ├─ go cleanupSessions(ctx, authSvc)      # hourly expired-session purge
   └─ server.NewRouter(authSvc, authHandler, deckHandler, cardHandler) → server.New().Start()
 ```
@@ -86,10 +89,11 @@ internal/
     auth.go                          # User, Session, errors, WithUser/UserFrom
     service.go                       # Signup, Login, Logout, Authenticate, Repository
   card/                              # Card domain (proxies TCGdex)
-  config/config.go                   # PORT, DATABASE_PATH, ENV, ALLOW_SIGNUP
+  config/config.go                   # PORT, DATABASE_PATH, ENV, ALLOW_SIGNUP, DEV_USER, DEV_CATALOG
   deck/                              # Deck domain
     deck.go                          # Deck, CardEntry, Section, ErrNotFound
     service.go                       # Service + Repository (all methods take userID)
+  devseed/devseed.go                 # Sample decks for the dev user (reads the catalog from disk)
   format/                            # DeckFormatter + ptcglive/, limitless/
   repository/
     db.go                            # Open (DSN pragmas), Migrate (checksummed runner)
@@ -154,7 +158,7 @@ All foreign keys `ON DELETE CASCADE`.
 - `POST /api/auth/signup` `{email, password}` → 201 `{user}` + cookie (403 if `ALLOW_SIGNUP=false`, 409 if email taken, 400 on validation)
 - `POST /api/auth/login` `{email, password}` → 200 `{user}` + cookie, 401 on bad credentials
 - `POST /api/auth/logout` → 204, clears cookie
-- `GET /api/auth/me` → 200 `{user | null, allowSignup}` (never 401)
+- `GET /api/auth/me` → 200 `{user | null, allowSignup}` (never 401); with `DEV_USER` set, a visitor without a live session is logged in as that user (a live session for any account is kept)
 - `GET /health` → `200 "ok"`
 - `GET /*` → SPA
 
@@ -169,8 +173,10 @@ All foreign keys `ON DELETE CASCADE`.
 Standard library `testing` only, with fakes over mocks. `make test` runs with `-race`.
 
 - `internal/auth/service_test.go`: service against a fake repository (bcrypt at `MinCost`, injectable clock)
-- `internal/server/router_test.go`: the real router over a temp SQLite DB with cookie-jar clients and an offline `fakeTCGdex`; covers auth, isolation between users, deck covers, import card resolution, and the SPA fallback
+- `internal/server/router_test.go`: the real router over a temp SQLite DB with cookie-jar clients and an offline `fakeTCGdex`; covers auth, dev auto-login, isolation between users, deck covers, import card resolution, and the SPA fallback
 - `internal/card/service_test.go`: `Resolve` ID candidates and Pocket filtering against a fake TCGdex; `pkg/tcgdex/client_test.go`: the client against `httptest`
+- `internal/config/config_test.go`: dev settings are off by default and cleared outside development
+- `internal/devseed/devseed_test.go`: seeds the real fixture decks into a temp SQLite DB, offline; never adds to existing decks; bad input saves nothing
 - `internal/repository/db_test.go`: migration runner, pragma-per-connection, pre-runner schema replacement
 - `internal/format/*/parser_test.go`: import + roundtrip per format
 - `web/src/components/game/*.test.ts`: the table's pure helpers (perspective, targets with a reachability check over fuzzed games, prompt placement, state diffs)
@@ -181,6 +187,7 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 ## Frontend Patterns
 
 - `src/api/client.ts` wraps fetch; any 401 from a non-auth endpoint dispatches `auth:unauthorized`, which `useAuth` turns into a return to the login page.
+- In development, `useAuth` retries `/auth/me` every second until the API answers, because Vite starts before the Go build finishes.
 - `App.tsx` renders `LoginPage` in place of the routes when there's no user, so the user lands back on the URL they opened.
 - Test Draw (code name "practice", in `PracticeHandModal`) is a modal on the Deck Editor. It is the app's core feature: each home deck tile has a primary "Test draw" button that opens `/decks/{id}?draw=1`, which opens the modal straight away. The modal shows one dealt hand, face-down prizes and next card (click to flip), and the remaining deck in a scrollable fan with "seen" marks for prize checking. The fan runs from the top of the deck on the left to the bottom card at the far right; it opens scrolled fully right with the bottom card at the center, so thumbing through means scrolling left toward the top. The card at the fan's center is always the lifted one (not the hovered one); tapping it marks it seen, tapping another card scrolls that card to the center. The fan doesn't scroll natively: drags, swipes and the wheel are damped (`DRAG_RATIO`, `WHEEL_RATIO` in `DeckFan.tsx`), a fling's speed grows with the square of the release speed (`FLING_GAIN`) so gentle flicks move a card or two and hard ones run through the deck, and every move is one eased animation that lands on a centered card. The lift and parting are not CSS transitions: `paint()` sets each slot's `--lift`/`--part` from the exact scroll position every frame. On phones the picked-up deck is a bottom sheet (`DeckSheet`) over most of the screen with big cards; the handle (tap or swipe down) or a tap on the dimmed board above puts it down. The hand and its reveal/mark state persist in `localStorage` (`practice-hand-{deckId}`) and are discarded when the deck's contents change; basic-Pokémon overrides persist under `practice-overrides-{deckId}`.
 - Cover cards: `useDeckCovers` uses the saved `covers`. For any empty slot (a new deck, or a cover whose entry was deleted), it picks the highest-HP Pokémon with `fillCovers` and saves the pick with `PUT /covers`. Users change a cover by clicking it in the editor header (`CoverPickerModal`). Entry → TCGdex card lookup is shared through `resolveCard` in `api/cards.ts`.
@@ -199,6 +206,8 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 | `DATABASE_PATH` | `poketools.db` | `/data/poketools.db` on Fly |
 | `ENV` | `development` | anything else turns on `Secure` cookies |
 | `ALLOW_SIGNUP` | `true` | `false` closes registration (403) |
+| `DEV_USER` | empty | Auto-login email, set by `make dev` (`dev@poketools.local`); ignored unless `ENV=development` |
+| `DEV_CATALOG` | empty | Catalog directory for the dev user's sample decks, set by `make dev`; needs `DEV_USER`, and only used when that user has no decks |
 
 ## Deployment (Fly.io)
 

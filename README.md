@@ -40,7 +40,7 @@ make build-frontend
 make dev
 ```
 
-Open http://localhost:5173 and create an account.
+Open http://localhost:5173. You're already logged in as `dev@poketools.local`, with 36 sample decks (the simulator's LAIC fixture decks, added whenever that user has no decks at startup). Reloading after **Log out** logs you back in; to use another account, log in or sign up before reloading. `DEV_USER= make dev` turns auto-login and the sample decks off.
 
 `make dev` starts both servers concurrently:
 
@@ -64,8 +64,9 @@ poketools/
 │   ├── api/                    # HTTP handlers (auth, deck, card) + RequireAuth middleware
 │   ├── auth/                   # Accounts: signup/login, sessions, context helpers
 │   ├── card/                   # Card domain type + CardService (proxies TCGdex)
-│   ├── config/                 # Env-based config (PORT, DATABASE_PATH, ENV, ALLOW_SIGNUP)
+│   ├── config/                 # Env-based config (PORT, DATABASE_PATH, ENV, ALLOW_SIGNUP, DEV_*)
 │   ├── deck/                   # Deck domain types + DeckService (scoped per user)
+│   ├── devseed/                # Sample decks for the dev auto-login user
 │   ├── format/
 │   │   ├── formatter.go        # DeckFormatter interface
 │   │   ├── ptcglive/           # PTCG Live parser + tests
@@ -135,6 +136,8 @@ The server reads configuration from environment variables. All have sensible def
 | `DATABASE_PATH` | `poketools.db` | SQLite file path |
 | `ENV` | `development` | `development` or `production` (non-development sets `Secure` on the session cookie) |
 | `ALLOW_SIGNUP` | `true` | Set to `false` to close registration |
+| `DEV_USER` | empty | Email to log every visitor in as. Set by `make dev` (`dev@poketools.local`); ignored unless `ENV=development`. Never set it in production |
+| `DEV_CATALOG` | empty | Catalog directory the dev user's sample decks come from. Set by `make dev` (`web/src/game/catalog`); needs `DEV_USER` |
 
 ---
 
@@ -149,7 +152,7 @@ All endpoints are under `/api`. Everything except `/api/auth/*` requires a sessi
 | `POST` | `/api/auth/signup` | Create an account `{ email, password }` (8–72 chars) and log in. `403` when signups are closed, `409` if the email is taken |
 | `POST` | `/api/auth/login` | Log in `{ email, password }` |
 | `POST` | `/api/auth/logout` | End the session |
-| `GET` | `/api/auth/me` | `{ user \| null, allowSignup }`, always `200` |
+| `GET` | `/api/auth/me` | `{ user \| null, allowSignup }`, always `200`. With `DEV_USER` set, logs in visitors without a session |
 
 ### Decks
 

@@ -13,6 +13,7 @@ import (
 	"github.com/dariomendez/poketools/internal/card"
 	"github.com/dariomendez/poketools/internal/config"
 	"github.com/dariomendez/poketools/internal/deck"
+	"github.com/dariomendez/poketools/internal/devseed"
 	"github.com/dariomendez/poketools/internal/repository"
 	sqlitedb "github.com/dariomendez/poketools/internal/repository/sqlite"
 	"github.com/dariomendez/poketools/internal/server"
@@ -54,6 +55,27 @@ func main() {
 	deckRepo := sqlitedb.NewDeckRepository(db)
 	deckSvc := deck.NewService(deckRepo, cardSvc)
 	deckHandler := api.NewDeckHandler(deckSvc)
+
+	// ── Development auto-login ────────────────────────────────────────────────
+	// DevUser is always empty outside development (config.Load).
+	if cfg.DevUser != "" {
+		devUser, err := authSvc.EnsureUser(context.Background(), cfg.DevUser)
+		if err != nil {
+			slog.Error("failed to set up dev user", "email", cfg.DevUser, "err", err)
+			os.Exit(1)
+		}
+		authHandler.SetDevUser(devUser)
+		slog.Warn("auto-login is on: visitors are logged in as the dev user", "email", devUser.Email)
+
+		if cfg.DevCatalog != "" {
+			n, err := devseed.Seed(context.Background(), deckSvc, devUser.ID, cfg.DevCatalog)
+			if err != nil {
+				slog.Error("failed to add sample decks", "err", err)
+			} else if n > 0 {
+				slog.Info("added sample decks", "count", n)
+			}
+		}
+	}
 
 	// ── HTTP Server ───────────────────────────────────────────────────────────
 	router := server.NewRouter(authSvc, authHandler, deckHandler, cardHandler)
