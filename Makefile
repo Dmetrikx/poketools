@@ -18,7 +18,11 @@ dev: ## Run backend and frontend concurrently
 #
 # `exec` replaces the shell with the server, so Ctrl-C reaches it directly and
 # graceful shutdown actually runs.
-dev-backend: ## Run the Go API server
+#
+# DEV_USER logs the browser in automatically, and DEV_CATALOG gives that user
+# sample decks when it has none. Set only here, never in production.
+# `DEV_USER= make dev` turns both off.
+dev-backend: ## Run the Go API server, auto-logged in as a dev user
 	@lsof -ti:$${PORT:-8080} >/dev/null 2>&1 && { \
 		echo ""; \
 		echo "  ERROR: port $${PORT:-8080} is already in use."; \
@@ -28,7 +32,10 @@ dev-backend: ## Run the Go API server
 		echo ""; \
 		exit 1; \
 	} || true
-	@go build -o bin/$(BINARY) ./cmd/server && exec ./bin/$(BINARY)
+	@go build -o bin/$(BINARY) ./cmd/server && \
+		DEV_USER="$${DEV_USER-dev@poketools.local}" \
+		DEV_CATALOG="$${DEV_CATALOG-web/src/game/catalog}" \
+		exec ./bin/$(BINARY)
 
 dev-frontend: ## Run the Vite dev server
 	cd web && npm run dev

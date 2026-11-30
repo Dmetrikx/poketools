@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"testing"
 
@@ -45,8 +46,11 @@ func (fakeTCGdex) SeriesSetIDs(context.Context, string) ([]string, error) {
 }
 
 // newTestServer wires the real router over a fresh SQLite database, with an
-// offline TCGdex so tests never touch the network.
-func newTestServer(t *testing.T, allowSignup bool) *httptest.Server {
+// offline TCGdex so tests never touch the network. Each setup func runs
+// before the server starts.
+func newTestServer(
+	t *testing.T, allowSignup bool, setup ...func(*auth.Service, *api.AuthHandler),
+) *httptest.Server {
 	t.Helper()
 	db, err := repository.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -59,9 +63,13 @@ func newTestServer(t *testing.T, allowSignup bool) *httptest.Server {
 
 	authSvc := auth.NewService(sqlitedb.NewUserRepository(db))
 	cardSvc := card.NewService(fakeTCGdex{})
+	authHandler := api.NewAuthHandler(authSvc, allowSignup, true)
+	for _, f := range setup {
+		f(authSvc, authHandler)
+	}
 	router := NewRouter(
 		authSvc,
-		api.NewAuthHandler(authSvc, allowSignup, true),
+		authHandler,
 		api.NewDeckHandler(deck.NewService(sqlitedb.NewDeckRepository(db), cardSvc)),
 		api.NewCardHandler(cardSvc),
 	)
@@ -159,6 +167,53 @@ func TestAPI_SessionLifecycle(t *testing.T) {
 	if code := ash.do("GET", "/api/decks", nil, nil); code != http.StatusOK {
 		t.Errorf("GET /api/decks after login: status %d", code)
 	}
+}
+
+func TestAPI_DevAutoLogin(t *testing.T) {
+	const devEmail = "dev@poketools.local"
+	srv := newTestServer(t, true, func(svc *auth.Service, h *api.AuthHandler) {
+		u, err := svc.EnsureUser(context.Background(), devEmail)
+		if err != nil {
+			t.Fatalf("EnsureUser: %v", err)
+		}
+		h.SetDevUser(u)
+	})
+	// Logs in through /me, then checks the session works on a protected route.
+	expectUser := func(c *client, want string) {
+		t.Helper()
+		var me struct {
+			User *auth.User `json:"user"`
+		}
+		if code := c.do("GET", "/api/auth/me", nil, &me); code != http.StatusOK {
+			t.Fatalf("GET /api/auth/me: status %d", code)
+		}
+		if me.User == nil || me.User.Email != want {
+			t.Fatalf("me = %+v, want %s", me.User, want)
+		}
+		if code := c.do("GET", "/api/decks", nil, nil); code != http.StatusOK {
+			t.Errorf("GET /api/decks as %s: status %d", want, code)
+		}
+	}
+
+	dev := newClient(t, srv)
+	if code := dev.do("GET", "/api/decks", nil, nil); code != http.StatusUnauthorized {
+		t.Errorf("GET /api/decks before /me: status %d, want 401", code)
+	}
+	expectUser(dev, devEmail)
+
+	if code := dev.do("POST", "/api/auth/logout", nil, nil); code != http.StatusNoContent {
+		t.Fatalf("logout: status %d", code)
+	}
+	expectUser(dev, devEmail)
+
+	stale := newClient(t, srv)
+	u, _ := url.Parse(srv.URL)
+	stale.c.Jar.SetCookies(u, []*http.Cookie{{Name: "poketools_session", Value: "stale", Path: "/"}})
+	expectUser(stale, devEmail)
+
+	ash := newClient(t, srv)
+	ash.signup("ash@example.com")
+	expectUser(ash, "ash@example.com")
 }
 
 func TestAPI_SignupClosed(t *testing.T) {

@@ -210,3 +210,52 @@ func TestAuthenticate_EmptyToken(t *testing.T) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }
+
+func TestEnsureUser(t *testing.T) {
+	svc, repo := newTestService(t0)
+	ctx := context.Background()
+
+	u, err := svc.EnsureUser(ctx, "Dev@Poketools.local")
+	if err != nil {
+		t.Fatalf("EnsureUser: %v", err)
+	}
+	again, err := svc.EnsureUser(ctx, "dev@poketools.local")
+	if err != nil || again.ID != u.ID {
+		t.Errorf("second EnsureUser = %+v, %v, want the same user", again, err)
+	}
+	if len(repo.users) != 1 {
+		t.Errorf("%d users, want 1", len(repo.users))
+	}
+	for _, pw := range []string{"", "pikachu123"} {
+		if _, _, err := svc.Login(ctx, u.Email, pw); !errors.Is(err, ErrInvalidCredentials) {
+			t.Errorf("login with %q: err = %v, want ErrInvalidCredentials", pw, err)
+		}
+	}
+
+	token, err := svc.StartSession(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("StartSession: %v", err)
+	}
+	if got, err := svc.Authenticate(ctx, token); err != nil || got.ID != u.ID {
+		t.Errorf("Authenticate = %+v, %v, want the dev user", got, err)
+	}
+
+	if _, err := svc.EnsureUser(ctx, "not-an-email"); !errors.Is(err, ErrInvalidEmail) {
+		t.Errorf("err = %v, want ErrInvalidEmail", err)
+	}
+}
+
+func TestEnsureUser_KeepsExistingAccount(t *testing.T) {
+	svc, _ := newTestService(t0)
+	ctx := context.Background()
+	ash, _, err := svc.Signup(ctx, "ash@example.com", "pikachu123")
+	if err != nil {
+		t.Fatalf("Signup: %v", err)
+	}
+	if u, err := svc.EnsureUser(ctx, "ash@example.com"); err != nil || u.ID != ash.ID {
+		t.Errorf("EnsureUser = %+v, %v, want the existing account", u, err)
+	}
+	if _, _, err := svc.Login(ctx, "ash@example.com", "pikachu123"); err != nil {
+		t.Errorf("login after EnsureUser: %v", err)
+	}
+}
