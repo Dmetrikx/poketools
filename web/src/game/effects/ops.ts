@@ -11,10 +11,10 @@ import { allowed, each } from '../engine/modifiers'
 import { ask } from '../engine/prompt'
 import { coin, shuffleInPlace } from '../engine/rng'
 import {
-  canHeal, canMoveCounters, cardOf, discardSlot, draw as drawCards, inPlay, log, maxHp, nameOf, newSlot,
+  canHeal, canMoveCounters, cardOf, discardSlot, draw as drawCards, energyAmount, forgetSlot, inPlay, log, maxHp, nameOf, newSlot,
   other, ownerOf, shuffleDeck, slotCards, slotName, switchActive, benchLimit,
 } from '../engine/rules'
-import { promote } from '../engine/turn'
+import { cutBenches, promote } from '../engine/turn'
 import type { Marker, PlayerId, Proc, Slot } from '../engine/types'
 import { matching, type CardFilter } from './select'
 
@@ -164,6 +164,17 @@ export function* searchDeck(x: X, o: { filter: CardFilter; max?: number; min?: n
   return yield* chooseCards(x, { title: o.title, options, min: o.min ?? 0, max: o.max ?? 1, player: p })
 }
 
+/**
+ * "Search your deck for a card" of any kind, into the hand, then shuffle. A
+ * deck always has some card, so the search can't come up empty (Compendium
+ * #2301, #1980).
+ */
+export function* searchAnyToHand(x: X, o: { max?: number; title: string }): Proc {
+  const picks = yield* searchDeck(x, { filter: () => true, min: 1, ...o })
+  moveCards(x, picks, 'hand')
+  shuffleDeck(x, x.me)
+}
+
 /** Search, put the cards into the hand, shuffle. */
 export function* searchToHand(x: X, o: { filter: CardFilter; max?: number; title: string }): Proc<number[]> {
   const picks = yield* searchDeck(x, o)
@@ -187,9 +198,10 @@ export function* putOntoBench(x: X, uid: number): Proc<Slot | null> {
   return slot
 }
 
-/** Search for Basic Pokémon and put them onto the Bench, then shuffle. */
+/** Search for Pokémon and put them onto the Bench, then shuffle. No search with a full Bench (Compendium #362). */
 export function* searchToBench(x: X, o: { filter: CardFilter; max: number; title: string }): Proc<Slot[]> {
   const room = benchLimit(x, x.me) - x.s.players[x.me].bench.length
+  if (room <= 0) return []
   const picks = yield* searchDeck(x, { ...o, max: Math.min(o.max, room) })
   const out: Slot[] = []
   for (const uid of picks) {
@@ -272,11 +284,19 @@ export function* distributeCounters(x: X, title: string, options: Slot[], n: num
   for (const [slot, k] of yield* distribute(x, title, options, n)) placeCounters(x, slot, k)
 }
 
+/**
+ * Moves damage counters. They stay on a Pokémon the effect can't reach, and
+ * are lost when the one they move to can't be reached (Compendium #2150, #2257).
+ */
 export function moveCounters(x: X, from: Slot, to: Slot, n: number): number {
   if (!canMoveCounters(x)) return 0
   const k = Math.min(n, from.damage / 10)
-  if (k <= 0 || (owner(x, to) !== x.me && !reaches(x, to, 'counters'))) return 0
+  if (k <= 0 || (owner(x, from) !== x.me && !reaches(x, from))) return 0
   from.damage -= k * 10
+  if (owner(x, to) !== x.me && !(reaches(x, to, 'counters') && reaches(x, to))) {
+    log(x, x.me, `Removes ${k} damage counter${k === 1 ? '' : 's'} from ${slotName(x, from)}; ${slotName(x, to)} can't get them.`)
+    return k
+  }
   to.damage += k * 10
   log(x, x.me, `Moves ${k} damage counter${k === 1 ? '' : 's'} from ${slotName(x, from)} to ${slotName(x, to)}.`)
   return k
@@ -287,11 +307,15 @@ export function knockOut(x: X, slot: Slot): void {
   slot.damage = Math.max(slot.damage, maxHp(x, slot))
 }
 
-/** Switches a player's Active with a Benched Pokémon chosen by `chooser`. */
-export function* switchIn(x: X, p: PlayerId, chooser: PlayerId, title: string, options = x.s.players[p].bench): Proc<Slot | null> {
+/**
+ * Switches a player's Active with a Benched Pokémon chosen by `chooser`.
+ * `onBenched`: it's an effect on the Benched Pokémon ("switch in"), so that
+ * Pokémon's protections stop it (Compendium #1823, #2154).
+ */
+export function* switchIn(x: X, p: PlayerId, chooser: PlayerId, title: string, options = x.s.players[p].bench, onBenched = false): Proc<Slot | null> {
   if (!x.s.players[p].active) return null
   const slot = yield* chooseOne(x, title, options, chooser)
-  if (!slot) return null
+  if (!slot || (onBenched && !reaches(x, slot))) return null
   switchActive(x, p, slot.id)
   log(x, p, `${slotName(x, slot)} is now Active.`)
   return slot
@@ -301,7 +325,7 @@ export function* switchIn(x: X, p: PlayerId, chooser: PlayerId, title: string, o
 export const switchOwn = (x: X, options?: Slot[]) => switchIn(x, x.me, x.me, 'Choose your new Active Pokémon', options)
 
 /** Switch in 1 of your opponent's Benched Pokémon to the Active Spot. */
-export const gust = (x: X, options?: Slot[]) => switchIn(x, x.opp, x.me, 'Choose the opponent\'s new Active Pokémon', options)
+export const gust = (x: X, options?: Slot[]) => switchIn(x, x.opp, x.me, 'Choose the opponent\'s new Active Pokémon', options, true)
 
 /** Switch out your opponent's Active Pokémon; your opponent chooses the new one. */
 export const pushOut = (x: X) => switchIn(x, x.opp, x.opp, 'Choose your new Active Pokémon')
@@ -332,6 +356,27 @@ export function* discardAttached(x: X, uids: number[]): Proc {
   if (x.effect === 'attack') yield* emit(x, { type: 'discardedByAttack', cards: uids, attacker: (x as AttackX).attacker })
   moveCards(x, uids, 'discard')
   log(x, null, `Discards ${uids.map(u => nameOf(x, u)).join(', ')}.`)
+}
+
+/**
+ * Chooses n Energy on a Pokémon (all of it if there's less). A card that
+ * provides several Energy counts as anything from 1 to all of them, so it
+ * takes between the fewest cards that cover n and n cards (Compendium #833).
+ */
+export function* chooseEnergy(x: X, slot: Slot, n: number, title: string, units = (uid: number) => energyAmount(x, slot, uid)): Proc<number[]> {
+  const picked: number[] = []
+  for (;;) {
+    let need = n - picked.reduce((sum, uid) => sum + units(uid), 0)
+    const options = slot.energy.filter(uid => !picked.includes(uid) && units(uid) > 0)
+    if (need <= 0 || !options.length) return picked
+    let min = 0
+    for (const u of options.map(units).sort((a, b) => b - a)) {
+      if (need <= 0) break
+      need -= u
+      min++
+    }
+    picked.push(...yield* chooseCards(x, { title, options, min, max: n - picked.length }))
+  }
 }
 
 /** Choose n Energy attached to a Pokémon and discard them. */
@@ -381,7 +426,7 @@ export function* removePokemon(x: X, slot: Slot, to: 'hand' | 'deck'): Proc {
   const cards = slotCards(slot)
   if (wasActive) pl.active = null
   else pl.bench = pl.bench.filter(b => b.id !== slot.id)
-  x.s.markers = x.s.markers.filter(m => m.slot !== slot.id)
+  forgetSlot(x, slot)
   if (to === 'hand') pl.hand.push(...cards)
   else {
     pl.deck.push(...cards)
@@ -389,6 +434,7 @@ export function* removePokemon(x: X, slot: Slot, to: 'hand' | 'deck'): Proc {
   }
   log(x, p, `${nameOf(x, slot.stack[slot.stack.length - 1])} and all attached cards go to the ${to}.`)
   if (wasActive && pl.bench.length) {
+    yield* cutBenches(x)
     const slot = yield* chooseOne(x, 'Choose your new Active Pokémon', pl.bench, p)
     if (slot) promote(x, p, slot.id)
   }

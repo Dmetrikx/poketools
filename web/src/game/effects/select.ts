@@ -107,6 +107,8 @@ export function hasWorkingAbility(ctx: Ctx, slot: Slot): boolean {
 export const prizesLeft = (ctx: Ctx, p: PlayerId) => ctx.s.players[p].prizes.length
 /** Prize cards this player has taken. */
 export const prizesTaken = (ctx: Ctx, p: PlayerId) => PRIZES - ctx.s.players[p].prizes.length
+/** A search or draw needs a deck (Compendium #840, #924). */
+export const hasDeck = (x: X) => x.s.players[x.me].deck.length > 0
 export const handSize = (ctx: Ctx, p: PlayerId) => ctx.s.players[p].hand.length
 export const stadiumIs = (ctx: Ctx, name: string) => ctx.s.stadium !== null && cardOf(ctx, ctx.s.stadium).name === name
 

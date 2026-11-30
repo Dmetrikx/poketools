@@ -2,9 +2,9 @@
 // Zeraora, Slowpoke, Slowking, Kyurem).
 
 import {
-  applyCondition, chooseCards, choosePokemon, damage, damageActive, defineCard, discardAllEnergy,
-  discardAttached, discardFromHand, draw, log, matching, may, moveCards, nameOf, pushOut, reaches, sel,
-  switchIn, switchOwn,
+  applyCondition, chooseCards, chooseEnergy, choosePokemon, damage, damageActive, defineCard, discardAllEnergy,
+  discardAttached, discardFromHand, draw, energyAlternatives, log, matching, may, moveCards, nameOf, pushOut,
+  reaches, sel, switchIn, switchOwn,
 } from '../fx'
 import { cantAttackNextTurn, copyFrom, copyFromSlots, hitPlus, hitTimes } from './common'
 
@@ -22,7 +22,8 @@ defineCard('ASC-155', { attacks: {
 // attacks and use it as this attack.
 defineCard('JTG-98', {
   abilities: { Trade: {
-    canUse: x => x.s.players[x.me].hand.length > 0,
+    // Discarding is a cost, so there must be a card to draw (Compendium #2115).
+    canUse: x => x.s.players[x.me].hand.length > 0 && sel.hasDeck(x),
     *use(x) {
       yield* discardFromHand(x, { min: 1, max: 1, title: 'Discard a card to use Trade' })
       draw(x, 2)
@@ -73,10 +74,11 @@ defineCard('30C-66', {
 defineCard('CRI-61', { attacks: {
   *'Bounce Back'(a) { damageActive(a, a.base); if (a.defender && reaches(a, a.defender)) yield* pushOut(a) },
   *'Metallic Hammer'(a) {
-    const metal = sel.energyOn(a, a.attacker, 'Metal')
+    // A copy discards what {M} Energy it has, even none, and still gets the bonus (Compendium #2352).
+    const metal = (uid: number) => Math.max(...energyAlternatives(a, a.attacker, uid).map(alt => alt.filter(t => t === 'Metal' || t === 'Any').length))
     let bonus = 0
-    if (metal.length >= 3 && (yield* may(a, 'Discard 3 {M} Energy for 150 more damage?'))) {
-      const picks = yield* chooseCards(a, { title: 'Discard 3 {M} Energy', options: metal, min: 3, max: 3 })
+    if ((yield* may(a, 'Discard 3 {M} Energy for 150 more damage?'))) {
+      const picks = yield* chooseEnergy(a, a.attacker, 3, 'Discard 3 {M} Energy', metal)
       yield* discardAttached(a, picks)
       bonus = 150
     }

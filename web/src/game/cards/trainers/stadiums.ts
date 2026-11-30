@@ -1,12 +1,13 @@
 // Stadiums in the card pool, each written from its catalog text.
 
+import { evolvesInto } from '../helpers'
 import {
   choosePokemon, defineCard, discardFromHand, discardPokemon, draw, endTheTurn, evolveWith, heal, isFirstTurn,
   moveCards, chooseCards, placeCounters, searchDeck, searchToBench, searchToHand, sel,
   shuffleDeck, switchOwn, thisTurn, type X,
 } from '../fx'
 
-const { is, inPlayOf, bench, active } = sel
+const { is, inPlayOf, bench, active, hasDeck } = sel
 
 // Academy at Night: Once during each player's turn, that player may put a card from their hand on top of their deck.
 defineCard('SFA-54', { trainer: { action: {
@@ -66,9 +67,11 @@ defineCard('MEG-117', { trainer: { modifiers: {
 // that Pokémon was evolved in this way, that player may search their deck for a Stage 2 Pokémon
 // that evolves from that Pokémon and evolve it. Then, that player shuffles their deck. (Players can't
 // evolve a Basic Pokémon during their first turn or a Basic Pokémon that was put into play this turn.)
-const grandTreeBasics = (x: X) => inPlayOf(x, x.me, sel.basicPokemon).filter(s => s.enteredTurn < x.s.turn && s.evolvedTurn < x.s.turn)
+const grandTreeBasics = (x: X) => inPlayOf(x, x.me, sel.basicPokemon).filter(s =>
+  s.enteredTurn < x.s.turn && s.evolvedTurn < x.s.turn && evolvesInto(sel.card(x, s).name, sel.stage('Stage 1')))
+// It needs a Basic with a known Stage 1 (Compendium #2030).
 defineCard('SCR-136', { trainer: { action: {
-  canUse: x => !isFirstTurn(x, x.me) && grandTreeBasics(x).length > 0,
+  canUse: x => hasDeck(x) && !isFirstTurn(x, x.me) && grandTreeBasics(x).length > 0,
   *run(x) {
     const names = new Set(grandTreeBasics(x).map(s => sel.card(x, s).name))
     const [stage1] = yield* searchDeck(x, { filter: c => sel.stage('Stage 1')(c) && names.has(c.evolveFrom ?? ''), title: 'Choose a Stage 1 Pokémon' })
@@ -99,7 +102,7 @@ defineCard('DLR-94', { trainer: { modifiers: { noAbilities: (_src, ctx, slot) =>
 // Pokémon and put it onto their Bench. Then, that player shuffles their deck. If a player searches
 // their deck in this way, their turn ends.
 defineCard('POR-77', { trainer: { action: {
-  canUse: x => x.s.players[x.me].bench.length < sel.benchRoom(x, x.me),
+  canUse: x => hasDeck(x) && x.s.players[x.me].bench.length < sel.benchRoom(x, x.me),
   *run(x) {
     yield* searchToBench(x, { filter: sel.basicPokemon, max: 1, title: 'Choose a Basic Pokémon' })
     endTheTurn(x)
@@ -116,7 +119,7 @@ defineCard('ASC-197', { trainer: { modifiers: {
 
 // Prism Tower: Once during each player's turn, that player may discard 2 cards from their hand in order to draw a card.
 defineCard('CRI-80', { trainer: { action: {
-  canUse: x => x.s.players[x.me].hand.length >= 2,
+  canUse: x => x.s.players[x.me].hand.length >= 2 && hasDeck(x),
   *run(x) {
     yield* discardFromHand(x, { min: 2, max: 2, title: 'Discard 2 cards' })
     draw(x, 1)
@@ -134,6 +137,7 @@ defineCard('MEG-127', { trainer: { on: { playedToBench(x, ev) {
 // Spikemuth Gym: Once during each player's turn, that player may search their deck for a Marnie's
 // Pokémon, reveal it, and put it into their hand. Then, that player shuffles their deck.
 defineCard('DRI-169', { trainer: { action: {
+  canUse: hasDeck,
   *run(x) { yield* searchToHand(x, { filter: sel.tagged("Marnie's"), title: "Choose a Marnie's Pokémon" }) },
 } } })
 

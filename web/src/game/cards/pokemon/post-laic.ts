@@ -2,8 +2,8 @@
 // (played in 5+ lists), each written from its catalog text.
 
 import {
-  addMarker, attachEnergy, chooseCards, choosePokemon, damage, damageActive, defineCard,
-  defineMarker, discardAllEnergy, discardEnergy, discardFromHand, draw, flip, flips, gust, heal, knockOut, log,
+  addMarker, attachEnergy, chooseCards, chooseEnergy, choosePokemon, damage, damageActive, defineCard,
+  defineMarker, discardAllEnergy, discardAttached, discardFromHand, draw, flip, flips, gust, heal, knockOut, log,
   matching, maxHp, may, moveCards, moveEnergy, nameOf, placeCounters, reaches, searchDeck, searchToBench, sel,
   selfDamage, shuffleDeck, thisTurn, type AttackX, type Ctx, type Source,
 } from '../fx'
@@ -38,7 +38,7 @@ defineCard('PRE-54', {
     if (!self || ev.slot.id !== self.id || !ev.fromHand) return
     const options = matching(x, x.s.players[x.me].hand, sel.basicEnergy('Fighting'))
     if (!options.length || !(yield* may(x, 'Use Battle-Hardened?'))) return
-    const picks = yield* chooseCards(x, { title: 'Attach up to 2 Basic {F} Energy to this Pokémon', options, min: 0, max: 2 })
+    const picks = yield* chooseCards(x, { title: 'Attach up to 2 Basic {F} Energy to this Pokémon', options, min: 1, max: 2 })
     for (const uid of picks) yield* attachEnergy(x, uid, self)
   } } } },
   attacks: { *'Mad Bite'(a) { const d = active(a, a.opp); hitPlus(a, d ? 30 * sel.counters(d) : 0) } },
@@ -64,11 +64,14 @@ defineCard('SCR-119', {
 // attack (even if this Pokémon is Knocked Out), put 6 damage counters on the Attacking Pokémon.
 // Smashing Headbutt: Discard 2 Energy from this Pokémon.
 const READY_TO_RAM = defineMarker('readyToRam', { on: { damagedByAttack(x, ev) {
-  if (x.self && ev.target.id === x.self.id && ownerOfSlot(x, ev.attacker) !== x.me) placeCounters(x, ev.attacker, 6)
+  if (x.self && ev.target.id === x.self.id && ownerOfSlot(x, ev.attacker) !== x.me) {
+    // Still an effect of the attack: Mist Energy stops it (Compendium #1958, #2408).
+    placeCounters({ ...x, effect: 'attack' }, ev.attacker, 6)
+  }
 } } })
 defineCard('SSP-151', { attacks: {
   *'Ready to Ram'(a) { damageActive(a, a.base); addMarker(a, READY_TO_RAM, { until: 'opponentsNextTurn', slot: a.attacker }) },
-  *'Smashing Headbutt'(a) { damageActive(a, a.base); yield* discardEnergy(a, a.attacker, { n: Math.min(2, a.attacker.energy.length) }) },
+  *'Smashing Headbutt'(a) { damageActive(a, a.base); yield* discardAttached(a, yield* chooseEnergy(a, a.attacker, 2, 'Discard 2 Energy')) },
 } })
 
 // Bronzong (TEF) — Evolution Jammer: During your opponent's next turn, they can't play any Pokémon
@@ -264,7 +267,7 @@ const POUNCED = defineMarker('pouncingTrap', { modifiers: {
 defineCard('ASC-62', { attacks: { *'Pouncing Trap'(a) {
   damageActive(a, a.base)
   defenderCantRetreat(a)
-  if (a.defender && reaches(a, a.defender)) addMarker(a, POUNCED, { until: 'myNextTurn', slot: a.defender, sticky: true, data: { turn: a.s.turn } })
+  if (a.defender && reaches(a, a.defender)) addMarker(a, POUNCED, { until: 'myNextTurn', slot: a.defender, data: { turn: a.s.turn } })
 } } })
 
 // Team Rocket's Kangaskhan ex (ASC) — Comet Punch: Flip 4 coins. This attack does 30 damage for each

@@ -43,7 +43,7 @@ export interface AttackX extends X {
   /** Printed damage number. */
   base: number
   /** Opponent Pokémon this attack has damaged so far, for "damaged by an attack" triggers. */
-  hits: { target: Slot; damage: number }[]
+  hits: { target: Slot; damage: number; wasActive: boolean }[]
 }
 
 // ── damage ───────────────────────────────────────────────────────────────
@@ -57,7 +57,7 @@ export interface DamageEvent {
   /** This attack's damage options. */
   ignoreWeakness?: boolean
   ignoreResistance?: boolean
-  /** Ignore effects on the target (its abilities, attachments, markers). */
+  /** Ignore effects on the target, wherever they come from (Compendium #2424). */
   ignoreDefenderEffects?: boolean
 }
 
@@ -148,7 +148,7 @@ export type GameEvent =
   | { type: 'playedToBench'; slot: Slot; player: PlayerId; fromHand: boolean }
   | { type: 'evolved'; slot: Slot; player: PlayerId; fromHand: boolean }
   | { type: 'attached'; slot: Slot; card: number; player: PlayerId; fromHand: boolean }
-  | { type: 'damagedByAttack'; target: Slot; attacker: Slot; damage: number }
+  | { type: 'damagedByAttack'; target: Slot; attacker: Slot; damage: number; /** Was the target Active when it was hit? */ wasActive: boolean }
   | { type: 'discardedByAttack'; cards: number[]; attacker: Slot }
   | { type: 'attackDone'; attacker: Slot }
   | { type: 'checkup' }

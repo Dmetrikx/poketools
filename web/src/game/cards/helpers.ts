@@ -20,6 +20,11 @@ export function cardsNamed(name: string): CatalogCard[] {
   return byName.get(name) ?? []
 }
 
+/** Is there a known card, passing the filter, that evolves from this name? (Not whether the deck has one.) */
+export function evolvesInto(name: string, filter: CardFilter): boolean {
+  return (cardsJson as CatalogCard[]).some(c => c.evolveFrom === name && filter(c))
+}
+
 /**
  * "Search your deck for an A and a B": one search per filter, each into the
  * hand, then one shuffle.

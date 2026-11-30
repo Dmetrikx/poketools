@@ -1,22 +1,16 @@
 import { useCallback, useMemo, useReducer, useState } from 'react'
 import { gameDb } from '@/game/db'
 import { legalActions } from '@/game/engine/actions'
-import { Game, type GameRecord, type Input } from '@/game/engine/game'
+import { Game, type Input } from '@/game/engine/game'
 import type { Action } from '@/game/engine/types'
-
-interface Saved {
-  signatures: [string, string]
-  record: GameRecord
-}
+import { toSaved, usableRecord, type Saved } from '@/game/saved'
 
 function load(key: string, signatures: [string, string]): Game | null {
   try {
     const raw = localStorage.getItem(key)
     if (!raw) return null
-    const saved = JSON.parse(raw) as Saved
-    // A game from an older version of either deck is stale.
-    if (saved.signatures[0] !== signatures[0] || saved.signatures[1] !== signatures[1]) return null
-    return new Game(gameDb, saved.record)
+    const record = usableRecord(JSON.parse(raw) as Saved, signatures)
+    return record && new Game(gameDb, record)
   } catch {
     // Unreadable, or it no longer replays under the current rules.
     return null
@@ -25,7 +19,7 @@ function load(key: string, signatures: [string, string]): Game | null {
 
 function save(key: string, signatures: [string, string], game: Game) {
   try {
-    localStorage.setItem(key, JSON.stringify({ signatures, record: game.record } satisfies Saved))
+    localStorage.setItem(key, JSON.stringify(toSaved(signatures, game.record)))
   } catch {
     // Storage full or unavailable: the game lasts until the page closes.
   }

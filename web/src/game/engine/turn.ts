@@ -43,14 +43,6 @@ export function* setup(ctx: Ctx): Proc {
   }
 
   for (const p of [s.firstPlayer, other(s.firstPlayer)]) {
-    const extra = Math.max(0, s.players[other(p)].mulligans - s.players[p].mulligans)
-    if (!extra) continue
-    const options = Array.from({ length: extra + 1 }, (_, i) => `Draw ${i}`)
-    const [n] = yield* ask({ kind: 'chooseOption', player: p, title: 'Your opponent took mulligans: draw extra cards?', options })
-    if (n) log(ctx, p, `Drew ${draw(ctx, p, n)} extra.`)
-  }
-
-  for (const p of [s.firstPlayer, other(s.firstPlayer)]) {
     const pl = s.players[p]
     const basics = () => pl.hand.filter(uid => isBasicPokemon(cardOf(ctx, uid)))
     const [active] = yield* ask({ kind: 'chooseCards', player: p, title: 'Choose your Active Pokémon', options: basics(), min: 1, max: 1 })
@@ -66,6 +58,27 @@ export function* setup(ctx: Ctx): Proc {
   for (const p of [0, 1] as PlayerId[]) {
     const pl = s.players[p]
     pl.prizes = pl.deck.splice(0, PRIZES)
+  }
+
+  // After the Active Pokémon and Prizes are set; Basics drawn this way can
+  // still go to the Bench (Compendium #872, #873).
+  for (const p of [s.firstPlayer, other(s.firstPlayer)]) {
+    const pl = s.players[p]
+    const extra = Math.max(0, s.players[other(p)].mulligans - pl.mulligans)
+    if (!extra) continue
+    const options = Array.from({ length: extra + 1 }, (_, i) => `Draw ${i}`)
+    const [n] = yield* ask({ kind: 'chooseOption', player: p, title: 'Your opponent took mulligans: draw extra cards?', options })
+    if (!n) continue
+    const drawn = draw(ctx, p, n)
+    log(ctx, p, `Drew ${drawn} extra.`)
+    const basics = pl.hand.slice(pl.hand.length - drawn).filter(uid => isBasicPokemon(cardOf(ctx, uid)))
+    const room = benchLimit(ctx, p) - pl.bench.length
+    if (room <= 0) continue
+    const bench = yield* ask({ kind: 'chooseCards', player: p, title: 'Put Basic Pokémon you drew onto your Bench', options: basics, min: 0, max: Math.min(room, basics.length) })
+    for (const uid of bench) {
+      takeFromZone(pl.hand, uid)
+      pl.bench.push(newSlot(uid, 0))
+    }
   }
 
   s.phase = 'main'
@@ -153,9 +166,11 @@ export function endGame(ctx: Ctx, winner: PlayerId | 'draw'): void {
 
 /**
  * Knocks Out every Pokémon whose damage reaches its HP, gives out Prize
- * cards, checks the win conditions, and has each player promote a new
- * Active if theirs was Knocked Out. `afterAttack`: Pokémon an opponent's
- * attack damaged this turn count as Knocked Out by that attack.
+ * cards, checks the win conditions, cuts Benches over their limit, and has
+ * each player promote a new Active if theirs was Knocked Out. The player
+ * whose turn is next goes first (Compendium #815, #2239). `afterAttack`:
+ * Pokémon an opponent's attack damaged this turn count as Knocked Out by
+ * that attack.
  */
 export function* resolveKnockOuts(ctx: Ctx, afterAttack = false): Proc {
   const s = ctx.s
@@ -182,15 +197,29 @@ export function* resolveKnockOuts(ctx: Ctx, afterAttack = false): Proc {
     log(ctx, ko.owner, `${slotName(ctx, ko.slot)} is Knocked Out.`)
     discardSlot(ctx, ko.slot)
   }
-  for (const p of [0, 1] as PlayerId[]) if (prizesFor[p]) takePrizes(ctx, p, prizesFor[p])
+  const order = [other(s.turnPlayer), s.turnPlayer]
+  for (const p of order) if (prizesFor[p]) takePrizes(ctx, p, prizesFor[p])
 
   if (checkWin(ctx)) return
+  yield* cutBenches(ctx)
 
-  for (const p of [s.turnPlayer, other(s.turnPlayer)]) {
+  for (const p of order) {
     const pl = s.players[p]
     if (pl.active || !pl.bench.length) continue
     const [id] = yield* ask({ kind: 'choosePokemon', player: p, title: 'Choose your new Active Pokémon', options: pl.bench.map(b => b.id), min: 1, max: 1 })
     promote(ctx, p, id)
+  }
+}
+
+/** Discards down to the Bench limit, before any new Active is chosen (Compendium #2131, #2132). */
+export function* cutBenches(ctx: Ctx): Proc {
+  const s = ctx.s
+  for (const p of [s.turnPlayer, other(s.turnPlayer)]) {
+    const pl = s.players[p]
+    const excess = pl.bench.length - benchLimit(ctx, p)
+    if (excess <= 0) continue
+    const picks = yield* ask({ kind: 'choosePokemon', player: p, title: `Discard ${excess} Benched Pokémon`, options: pl.bench.map(b => b.id), min: excess, max: excess })
+    for (const id of picks) discardSlot(ctx, pl.bench.find(b => b.id === id)!)
   }
 }
 
@@ -210,12 +239,16 @@ export function takePrizes(ctx: Ctx, p: PlayerId, n: number): void {
   log(ctx, p, `Takes ${taken.length} Prize card${taken.length === 1 ? '' : 's'}.`)
 }
 
-/** Ends the game if a player has taken every Prize or has no Pokémon in play. */
+/**
+ * Ends the game if a player has taken every Prize or their opponent has no
+ * Pokémon in play. When both have won, whoever met more of those conditions
+ * wins (Compendium #245). A tie should be a Tiebreaker Game: here, a draw.
+ */
 export function checkWin(ctx: Ctx): boolean {
   const s = ctx.s
-  const wins = ([0, 1] as PlayerId[]).filter(p =>
-    s.players[p].prizes.length === 0 || inPlay(s.players[other(p)]).length === 0)
-  if (!wins.length) return false
-  endGame(ctx, wins.length === 2 ? 'draw' : wins[0])
+  const [a, b] = ([0, 1] as PlayerId[]).map(p =>
+    Number(s.players[p].prizes.length === 0) + Number(inPlay(s.players[other(p)]).length === 0))
+  if (!a && !b) return false
+  endGame(ctx, a === b ? 'draw' : a > b ? 0 : 1)
   return true
 }

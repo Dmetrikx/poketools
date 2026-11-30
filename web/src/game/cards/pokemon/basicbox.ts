@@ -2,8 +2,9 @@
 // Chien-Pao, Latias ex, Raging Bolt ex, Teal Mask / Wellspring Mask Ogerpon ex.
 
 import {
-  attachEnergy, chooseCards, choosePokemon, damage, damageActive, defineCard, discardAttached, discardHand,
-  discardStadium, draw, flipUntilTails, matching, may, moveCards, putOntoBench, searchDeck, sel, shuffleDeck,
+  attachEnergy, chooseCards, chooseEnergy, choosePokemon, damage, damageActive, defineCard, discardAttached,
+  discardHand, discardStadium, draw, flipUntilTails, matching, may, moveCards, putOntoBench, searchAnyToHand, sel,
+  shuffleDeck,
 } from '../fx'
 import { cantAttackNextTurn, cantUseNextTurn, defenderCantRetreat, hitPlus, hitTimes } from './common'
 
@@ -28,9 +29,7 @@ defineCard('DLR-88', {
   } },
   attacks: { *'Talon Hunt'(a) {
     damageActive(a, a.base)
-    const picks = yield* searchDeck(a, { filter: sel.any, max: 2, title: 'You may choose up to 2 cards' })
-    moveCards(a, picks, 'hand')
-    shuffleDeck(a, a.me)
+    if (sel.hasDeck(a) && (yield* may(a, 'Search your deck for up to 2 cards?'))) yield* searchAnyToHand(a, { max: 2, title: 'Choose up to 2 cards' })
   } },
 })
 
@@ -115,8 +114,9 @@ defineCard('TWM-64', { attacks: {
   *Sob(a) { damageActive(a, a.base); defenderCantRetreat(a) },
   *'Torrential Pump'(a) {
     damageActive(a, a.base)
-    if (a.attacker.energy.length < 3 || !(yield* may(a, 'Shuffle 3 Energy into your deck for 120 to a Benched Pokémon?'))) return
-    const picks = yield* chooseCards(a, { title: 'Shuffle 3 Energy into your deck', options: a.attacker.energy, min: 3, max: 3 })
+    // As many as it can, but at least 1 (Compendium #2031).
+    if (!a.attacker.energy.length || !(yield* may(a, 'Shuffle 3 Energy into your deck for 120 to a Benched Pokémon?'))) return
+    const picks = yield* chooseEnergy(a, a.attacker, 3, 'Shuffle 3 Energy into your deck')
     moveCards(a, picks, 'deckBottom')
     shuffleDeck(a, a.me)
     const [t] = yield* choosePokemon(a, { title: 'Do 120 damage to 1 of your opponent\'s Benched Pokémon', options: bench(a, a.opp) })

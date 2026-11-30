@@ -15,7 +15,6 @@
 // --accept to write even though an existing id is gone.
 
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type {
@@ -23,9 +22,9 @@ import type {
   FixtureDeck, WeaknessResistance,
 } from '../src/game/catalog/types'
 import { normalizeName } from '../src/game/catalog/resolve'
+import { decode, get as getPage, text, tidy, type Page } from './http'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const CACHE = join(HERE, '.cache')
 const OUT = join(HERE, '../src/game/catalog')
 const REPORT = join(HERE, 'catalog-report.md')
 
@@ -34,7 +33,6 @@ const TOURNAMENTS = [574, 585, 584, 583, 582, 581, 580, 579, 578]
 const FIXTURE_TOURNAMENT = 574
 const LIMITLESS = 'https://limitlesstcg.com'
 const TCGDEX = 'https://api.tcgdex.net/v2/en'
-const USER_AGENT = 'Mozilla/5.0 (compatible; deck-tool/1.0)'
 const DELAY_MS = 300
 
 const PRINTS = join(OUT, 'prints.json')
@@ -48,24 +46,8 @@ const ACCEPT = args.has('--accept')
 
 // ── fetching ────────────────────────────────────────────────────────────────
 
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
-
-async function get(url: string): Promise<{ status: number; body: string }> {
-  mkdirSync(CACHE, { recursive: true })
-  const file = join(CACHE, createHash('sha1').update(url).digest('hex'))
-  if (!REFRESH && existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
-  for (let attempt = 0; ; attempt++) {
-    await sleep(url.startsWith(TCGDEX) ? 50 : DELAY_MS)
-    try {
-      const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } })
-      const out = { status: res.status, body: await res.text() }
-      if (res.status >= 500 && attempt < 3) continue
-      if (out.status === 200 || out.status === 404) writeFileSync(file, JSON.stringify(out))
-      return out
-    } catch (err) {
-      if (attempt >= 3) throw err
-    }
-  }
+function get(url: string): Promise<Page> {
+  return getPage(url, { delayMs: url.startsWith(TCGDEX) ? 50 : DELAY_MS, refresh: REFRESH })
 }
 
 async function getJSON<T>(url: string): Promise<T | null> {
@@ -75,30 +57,6 @@ async function getJSON<T>(url: string): Promise<T | null> {
 }
 
 // ── html helpers ────────────────────────────────────────────────────────────
-
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', laquo: '«', raquo: '»' }
-
-function decode(s: string): string {
-  return s
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/&(\w+);/g, (m, n) => ENTITIES[n] ?? m)
-}
-
-/** Text content of an HTML fragment: symbols as {G}, paragraphs as "\n", spaces collapsed. */
-function text(html: string): string {
-  return tidy(decode(html.replace(/\s+/g, ' ').replace(/<br\s*\/?>/g, '\n').replace(/<[^>]+>/g, ''))
-    .replace(/\[\s*([GRWLPFDMCNY])\s*\]/g, '{$1}'))
-}
-
-function tidy(s: string): string {
-  return s
-    .replace(/[ \t]+/g, ' ')
-    .replace(/ *\n[\s]*/g, '\n')
-    .replace(/ +([.,)])/g, '$1')
-    .replace(/\( +/g, '(')
-    .trim()
-}
 
 const SYMBOL_OF: Record<string, string> = {
   Grass: 'G', Fire: 'R', Water: 'W', Lightning: 'L', Psychic: 'P', Fighting: 'F',

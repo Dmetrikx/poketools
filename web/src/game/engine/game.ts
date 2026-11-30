@@ -2,6 +2,13 @@ import { actionKey, perform } from './actions'
 import { checkAnswer } from './prompt'
 import type { Action, Answer, Ctx, Db, GameState, PlayerId, PlayerState, Prompt } from './types'
 
+/**
+ * Bump this when a rules or card change can make a recorded game replay
+ * differently (a new prompt, another order, other damage). Saved games from
+ * another version are dropped: one might replay without an error and still
+ * end up in a different state.
+ */
+export const RULES_VERSION = 1
 
 /**
  * One player input and the answers to every prompt it raised. A game is a

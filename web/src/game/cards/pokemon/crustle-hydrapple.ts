@@ -99,7 +99,8 @@ defineCard('TWM-17', { attacks: { *'Tumbling Attack'(a) { hitPlus(a, flip(a) ? 2
 // your Benched Pokémon.
 export const festivalLead: AbilityImpl = {
   modifiers: {
-    attackAgain: (src, ctx, slot, knockedOut) => src.slot?.id === slot.id && knockedOut && sel.stadiumIs(ctx, 'Festival Grounds'),
+    // With or without a Knock Out (Compendium #2359).
+    attackAgain: (src, ctx, slot) => src.slot?.id === slot.id && sel.stadiumIs(ctx, 'Festival Grounds'),
   },
 }
 defineCard('TWM-18', {

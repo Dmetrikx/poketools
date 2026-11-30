@@ -3,13 +3,12 @@ import { emit } from './events'
 import type { AbilityImpl, X } from './impl'
 import { applyJudge } from './judge'
 import { abilityImpl, abilityOff, allowed, each, implOf } from './modifiers'
-import { ask } from './prompt'
 import {
-  benchLimit, canPlayCard, canRetreatNow, cardOf, clearConditions, discardSlot, energyAmount, inPlay,
+  benchLimit, canPlayCard, canRetreatNow, cardOf, clearConditions, energyAmount, inPlay,
   isBasicPokemon, isFirstTurn, leftActive, log, nameOf, newSlot, other, ownerOf, retreatCost, slotName,
   switchActive, takeFromZone, thisTurn, topCard, usableAttacks,
 } from './rules'
-import { endGame, endTurn, isOver, resolveKnockOuts, setup } from './turn'
+import { cutBenches, endGame, endTurn, isOver, resolveKnockOuts, setup } from './turn'
 import type { Action, Ctx, PlayerId, Proc, Slot } from './types'
 
 /** A stable string form of an action, for comparing against legalActions. */
@@ -116,8 +115,8 @@ export function canEvolve(ctx: Ctx, p: PlayerId, slot: Slot, uid: number): boole
   if (isFirstTurn(ctx, p)) return false
   const nameOk = c.evolveFrom === slotName(ctx, slot) || each(ctx, 'evolvesFrom').some(([src, f]) => f(src, ctx, slot, uid))
   if (!nameOk) return false
-  if (slot.evolvedTurn >= s.turn) return false
-  if (slot.enteredTurn >= s.turn && !each(ctx, 'evolveSameTurn').some(([src, f]) => f(src, ctx, slot, uid))) return false
+  // Evolving puts a new Pokémon into play, so what lifts the rule for one lifts it for both (Compendium #2229).
+  if (Math.max(slot.evolvedTurn, slot.enteredTurn) >= s.turn && !each(ctx, 'evolveSameTurn').some(([src, f]) => f(src, ctx, slot, uid))) return false
   return true
 }
 
@@ -160,8 +159,9 @@ function canUseStadium(ctx: Ctx, p: PlayerId): boolean {
 }
 
 /**
- * Sets of attached Energy that pay the Retreat Cost with nothing left over:
- * every card counts, and dropping any one would leave the cost unpaid.
+ * Sets of attached Energy that pay the Retreat Cost. A card that provides
+ * several Energy may count as just one, so any set that covers the cost with
+ * no more cards than the cost works (Compendium #2127).
  */
 export function retreatPayments(ctx: Ctx, slot: Slot): number[][] {
   const cost = retreatCost(ctx, slot)
@@ -171,9 +171,9 @@ export function retreatPayments(ctx: Ctx, slot: Slot): number[][] {
   const out: number[][] = []
   for (let mask = 1; mask < 1 << energy.length; mask++) {
     let sum = 0
-    let min = Infinity
-    for (let i = 0; i < energy.length; i++) if (mask & (1 << i)) { sum += amounts[i]; min = Math.min(min, amounts[i]) }
-    if (sum >= cost && sum - min < cost) out.push(energy.filter((_, i) => mask & (1 << i)))
+    let cards = 0
+    for (let i = 0; i < energy.length; i++) if (mask & (1 << i)) { sum += amounts[i]; cards++ }
+    if (sum >= cost && cards <= cost) out.push(energy.filter((_, i) => mask & (1 << i)))
   }
   return out
 }
@@ -300,6 +300,9 @@ export function evolveSlot(ctx: Ctx, slot: Slot, uid: number): void {
   slot.evolvedTurn = ctx.s.turn
   clearConditions(slot)
   leftActive(ctx, slot)
+  // It was the previous stage that moved to the Active Spot (Compendium #2265).
+  const t = thisTurn(ctx)
+  t.movedToActive = t.movedToActive.filter(id => id !== slot.id)
 }
 
 function* playTrainer(ctx: Ctx, p: PlayerId, uid: number, target?: number): Proc<boolean> {
@@ -376,12 +379,6 @@ export function* stateChecks(ctx: Ctx): Proc {
       }
     }
   }
-  for (const p of [s.turnPlayer, other(s.turnPlayer)]) {
-    const pl = s.players[p]
-    const excess = pl.bench.length - benchLimit(ctx, p)
-    if (excess <= 0) continue
-    const picks = yield* ask({ kind: 'choosePokemon', player: p, title: `Discard ${excess} Benched Pokémon`, options: pl.bench.map(b => b.id), min: excess, max: excess })
-    for (const id of picks) discardSlot(ctx, pl.bench.find(b => b.id === id)!)
-  }
+  yield* cutBenches(ctx)
   yield* resolveKnockOuts(ctx)
 }

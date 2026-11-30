@@ -1,7 +1,7 @@
 // Items in the card pool, each written from its catalog text.
 
 import {
-  addMarker, applyCondition, attachEnergy, bottomCards, chooseCards, chooseOption, choosePokemon, defineCard, defineMarker,
+  addMarker, applyCondition, attachEnergy, bottomCards, canPlayCard, chooseCards, chooseOption, choosePokemon, defineCard, defineMarker,
   devolve, discardAttached, discardFromHand, discardStadium, draw, evolveWith, flip, gust, heal, isFirstTurn,
   log, matching, moveCards, moveEnergy, nameOf, removePokemon, searchDeck, searchToBench, searchToHand, sel,
   shuffleDeck, shuffleHandIntoDeck, shuffleInPlace, switchOwn, topCards, handToDeckBottom, type Slot, type X,
@@ -9,7 +9,12 @@ import {
 import { cardsNamed, fromDiscard, searchEach } from '../helpers'
 import type { CardFilter } from '../../effects/select'
 
-const { active, bench, inPlayOf, is, prizesLeft } = sel
+const { active, bench, hasDeck, inPlayOf, is, prizesLeft } = sel
+
+// Playing a card: it needs a valid target, and one that searches, looks at or
+// draws from the deck needs a deck (Compendium #906, #925, #840, #1188). "Up
+// to" on a Trainer is at least 1 (#2301). Neither looks at hidden cards.
+
 /** Cards in hand other than the one being played (it is still in hand when legality is checked). */
 const handOthers = (x: X) => x.s.players[x.me].hand.filter(u => u !== x.card).length
 
@@ -22,19 +27,21 @@ function* lookAndTake(x: X, looked: number[], filter: CardFilter, max: number, t
 }
 
 // Adventure Lantern: Search your deck for a Basic {R} Energy card and a Basic {L} Energy card…
-defineCard('DLR-90', { trainer: { *play(x) {
+defineCard('DLR-90', { trainer: { canPlay: hasDeck, *play(x) {
   yield* searchEach(x, [[sel.basicEnergy('Fire'), 'Choose a Basic {R} Energy'], [sel.basicEnergy('Lightning'), 'Choose a Basic {L} Energy']])
 } } })
 
 // Blowtorch: only if you discard a Basic {R} Energy card from your hand. Discard a Pokémon Tool or
 // Special Energy card from 1 of your opponent's Pokémon, or discard a Stadium in play.
+const blowtorchTargets = (x: X) => [
+  ...inPlayOf(x, x.opp).flatMap(s => [...s.tools, ...matching(x, s.energy, sel.specialEnergy)]),
+  ...(x.s.stadium === null ? [] : [x.s.stadium]),
+]
 defineCard('PFL-86', { trainer: {
-  canPlay: x => matching(x, x.s.players[x.me].hand, sel.basicEnergy('Fire')).length > 0,
+  canPlay: x => matching(x, x.s.players[x.me].hand, sel.basicEnergy('Fire')).length > 0 && blowtorchTargets(x).length > 0,
   *play(x) {
     yield* discardFromHand(x, { filter: sel.basicEnergy('Fire'), min: 1, max: 1, title: 'Discard a Basic {R} Energy' })
-    const options = inPlayOf(x, x.opp).flatMap(s => [...s.tools, ...matching(x, s.energy, sel.specialEnergy)])
-    if (x.s.stadium !== null) options.push(x.s.stadium)
-    const [pick] = yield* chooseCards(x, { title: 'Discard a Tool, a Special Energy, or the Stadium', options })
+    const [pick] = yield* chooseCards(x, { title: 'Discard a Tool, a Special Energy, or the Stadium', options: blowtorchTargets(x) })
     if (pick === undefined) return
     if (pick === x.s.stadium) yield* discardStadium(x)
     else yield* discardAttached(x, [pick])
@@ -42,26 +49,26 @@ defineCard('PFL-86', { trainer: {
 } })
 
 // Brilliant Blender: Search your deck for up to 5 cards and discard them. Then, shuffle your deck.
-defineCard('SSP-164', { trainer: { *play(x) {
-  const picks = yield* searchDeck(x, { filter: sel.any, max: 5, title: 'Discard up to 5 cards' })
+defineCard('SSP-164', { trainer: { canPlay: hasDeck, *play(x) {
+  const picks = yield* searchDeck(x, { filter: sel.any, min: 1, max: 5, title: 'Discard up to 5 cards' })
   moveCards(x, picks, 'discard')
   shuffleDeck(x, x.me)
 } } })
 
 // Buddy-Buddy Poffin: Search your deck for up to 2 Basic Pokémon with 70 HP or less and put them onto your Bench.
 defineCard('TEF-144', { trainer: {
-  canPlay: x => x.s.players[x.me].bench.length < sel.benchRoom(x, x.me),
+  canPlay: x => hasDeck(x) && x.s.players[x.me].bench.length < sel.benchRoom(x, x.me),
   *play(x) { yield* searchToBench(x, { filter: sel.and(sel.basicPokemon, sel.hpAtMost(70)), max: 2, title: 'Choose up to 2 Basic Pokémon with 70 HP or less' }) },
 } })
 
 // Bug Catching Set: Look at the top 7 cards of your deck. You may reveal up to 2 in any combination
 // of {G} Pokémon and Basic {G} Energy cards… Shuffle the other cards back into your deck.
-defineCard('TWM-143', { trainer: { *play(x) {
+defineCard('TWM-143', { trainer: { canPlay: hasDeck, *play(x) {
   yield* lookAndTake(x, topCards(x, 7), sel.or(sel.ofType('Grass'), sel.basicEnergy('Grass')), 2, 'Take up to 2 {G} Pokémon and Basic {G} Energy')
 } } })
 
 // Crushing Hammer: Flip a coin. If heads, discard an Energy from 1 of your opponent's Pokémon.
-defineCard('POR-71', { trainer: { *play(x) {
+defineCard('POR-71', { trainer: { canPlay: x => inPlayOf(x, x.opp).some(s => s.energy.length > 0), *play(x) {
   if (!flip(x)) return
   const [uid] = yield* chooseCards(x, { title: 'Discard an Energy from 1 of your opponent\'s Pokémon', options: inPlayOf(x, x.opp).flatMap(s => s.energy) })
   if (uid !== undefined) yield* discardAttached(x, [uid])
@@ -69,7 +76,7 @@ defineCard('POR-71', { trainer: { *play(x) {
 
 // Dusk Ball: Look at the bottom 7 cards of your deck. You may reveal a Pokémon you find there and
 // put it into your hand. Shuffle the other cards back into your deck.
-defineCard('SSP-175', { trainer: { *play(x) {
+defineCard('SSP-175', { trainer: { canPlay: hasDeck, *play(x) {
   yield* lookAndTake(x, bottomCards(x, 7), sel.pokemon, 1, 'Take a Pokémon')
 } } })
 
@@ -86,7 +93,7 @@ defineCard('SVI-171', { trainer: {
 } })
 
 // Energy Search: Search your deck for a Basic Energy card…
-defineCard('POR-72', { trainer: { *play(x) { yield* searchToHand(x, { filter: sel.basicEnergy(), title: 'Choose a Basic Energy' }) } } })
+defineCard('POR-72', { trainer: { canPlay: hasDeck, *play(x) { yield* searchToHand(x, { filter: sel.basicEnergy(), title: 'Choose a Basic Energy' }) } } })
 
 // Energy Switch: Move a Basic Energy from 1 of your Pokémon to another of your Pokémon.
 defineCard('MEG-115', { trainer: {
@@ -111,16 +118,17 @@ defineCard('TWM-148', { trainer: {
 } })
 
 // Fighting Gong: Search your deck for a Basic {F} Energy card or a Basic {F} Pokémon…
-defineCard('MEG-116', { trainer: { *play(x) {
+defineCard('MEG-116', { trainer: { canPlay: hasDeck, *play(x) {
   yield* searchToHand(x, { filter: sel.or(sel.basicEnergy('Fighting'), sel.and(sel.basicPokemon, sel.ofType('Fighting'))), title: 'Choose a Basic {F} Energy or Basic {F} Pokémon' })
 } } })
 
 // Glass Trumpet: only if you have any Tera Pokémon in play. Choose up to 2 of your Benched {C}
 // Pokémon and attach a Basic Energy card from your discard pile to each of them.
 defineCard('SCR-135', { trainer: {
-  canPlay: x => inPlayOf(x, x.me, sel.tera).length > 0,
+  canPlay: x => inPlayOf(x, x.me, sel.tera).length > 0 && bench(x, x.me, sel.ofType('Colorless')).length > 0 &&
+    matching(x, x.s.players[x.me].discard, sel.basicEnergy()).length > 0,
   *play(x) {
-    const targets = yield* choosePokemon(x, { title: 'Choose up to 2 of your Benched {C} Pokémon', options: bench(x, x.me, sel.ofType('Colorless')), min: 0, max: 2 })
+    const targets = yield* choosePokemon(x, { title: 'Choose up to 2 of your Benched {C} Pokémon', options: bench(x, x.me, sel.ofType('Colorless')), min: 1, max: 2 })
     for (const slot of targets) {
       const [uid] = yield* chooseCards(x, { title: `Basic Energy for ${sel.card(x, slot).name}`, options: matching(x, x.s.players[x.me].discard, sel.basicEnergy()) })
       if (uid !== undefined) yield* attachEnergy(x, uid, slot)
@@ -129,7 +137,7 @@ defineCard('SCR-135', { trainer: {
 } })
 
 // Hand Trimmer: Each player discards cards from their hand until they have 5. Your opponent discards first.
-defineCard('TEF-150', { trainer: { *play(x) {
+defineCard('TEF-150', { trainer: { canPlay: x => handOthers(x) > 5 || x.s.players[x.opp].hand.length > 5, *play(x) {
   for (const p of [x.opp, x.me]) {
     const n = x.s.players[p].hand.length - 5
     if (n > 0) yield* discardFromHand(x, { player: p, min: n, max: n, title: `Discard ${n} cards` })
@@ -144,8 +152,9 @@ const ironDefender = defineMarker('ironDefender', { modifiers: {
 defineCard('MEG-118', { trainer: { *play(x) { addMarker(x, ironDefender, { until: 'opponentsNextTurn' }) } } })
 
 // Jumbo Ice Cream: Heal 80 damage from your Active Pokémon that has 3 or more Energy attached.
+// (Energy provided, not cards: Compendium #2237.)
 defineCard('PFL-91', { trainer: {
-  canPlay: x => { const a = active(x, x.me); return !!a && a.energy.length >= 3 && a.damage > 0 },
+  canPlay: x => { const a = active(x, x.me); return !!a && sel.energyCount(x, a) >= 3 && a.damage > 0 },
   *play(x) { heal(x, active(x, x.me)!, 80) },
 } })
 
@@ -156,7 +165,7 @@ defineCard('PRE-116', { trainer: {
 } })
 
 // Mega Signal: Search your deck for a Mega Evolution Pokémon ex…
-defineCard('MEG-121', { trainer: { *play(x) { yield* searchToHand(x, { filter: sel.and(sel.mega, sel.ex), title: 'Choose a Mega Evolution Pokémon ex' }) } } })
+defineCard('MEG-121', { trainer: { canPlay: hasDeck, *play(x) { yield* searchToHand(x, { filter: sel.and(sel.mega, sel.ex), title: 'Choose a Mega Evolution Pokémon ex' }) } } })
 
 // Miracle Headset: Put up to 2 Supporter cards from your discard pile into your hand.
 defineCard('SSP-183', { trainer: {
@@ -181,11 +190,11 @@ defineCard('ASC-196', { trainer: {
 } })
 
 // Poké Pad: Search your deck for a Pokémon that doesn't have a Rule Box…
-defineCard('POR-81', { trainer: { *play(x) { yield* searchToHand(x, { filter: sel.noRuleBox, title: 'Choose a Pokémon without a Rule Box' }) } } })
+defineCard('POR-81', { trainer: { canPlay: hasDeck, *play(x) { yield* searchToHand(x, { filter: sel.noRuleBox, title: 'Choose a Pokémon without a Rule Box' }) } } })
 
 // Pokégear 3.0: Look at the top 7 cards. You may reveal a Supporter card you find there and put it
 // into your hand. Shuffle the other cards back into your deck.
-defineCard('SVI-186', { trainer: { *play(x) {
+defineCard('SVI-186', { trainer: { canPlay: hasDeck, *play(x) {
   yield* lookAndTake(x, topCards(x, 7), sel.trainerOf('Supporter'), 1, 'Take a Supporter')
 } } })
 
@@ -197,7 +206,7 @@ defineCard('POR-82', { trainer: {
 
 // Precious Trolley: Search your deck for any number of Basic Pokémon and put them onto your Bench.
 defineCard('SSP-185', { trainer: {
-  canPlay: x => x.s.players[x.me].bench.length < sel.benchRoom(x, x.me),
+  canPlay: x => hasDeck(x) && x.s.players[x.me].bench.length < sel.benchRoom(x, x.me),
   *play(x) { yield* searchToBench(x, { filter: sel.basicPokemon, max: 8, title: 'Choose any number of Basic Pokémon' }) },
 } })
 
@@ -224,6 +233,8 @@ function candyPairs(x: X): [NonNullable<X['self']>, number][] {
     if (slot.enteredTurn >= x.s.turn || slot.evolvedTurn >= x.s.turn) continue
     const basic = sel.card(x, slot).name
     for (const uid of matching(x, x.s.players[x.me].hand, sel.stage('Stage 2'))) {
+      // It's still played from the hand to evolve: Evolution Jammer stops it (Compendium #1133).
+      if (!canPlayCard(x, x.me, uid)) continue
       const stage1 = x.db.card(x.s.cards[uid].cardId).evolveFrom
       if (stage1 && cardsNamed(stage1).some(c => c.evolveFrom === basic)) out.push([slot, uid])
     }
@@ -255,7 +266,7 @@ defineCard('JTG-156', { trainer: { *play(x) {
 
 // Roto-Stick: Look at the top 4 cards. You may reveal any number of Supporter cards you find there
 // and put them into your hand. Shuffle the other cards back into your deck.
-defineCard('PRE-127', { trainer: { *play(x) {
+defineCard('PRE-127', { trainer: { canPlay: hasDeck, *play(x) {
   yield* lookAndTake(x, topCards(x, 4), sel.trainerOf('Supporter'), 4, 'Take any number of Supporters')
 } } })
 
@@ -274,7 +285,7 @@ defineCard('TWM-162', { trainer: { *play(x) {
 // Secret Box: only if you discard 3 other cards from your hand. Search your deck for an Item card,
 // a Pokémon Tool card, a Supporter card, and a Stadium card…
 defineCard('TWM-163', { trainer: {
-  canPlay: x => handOthers(x) >= 3,
+  canPlay: x => handOthers(x) >= 3 && hasDeck(x),
   *play(x) {
     yield* discardFromHand(x, { min: 3, max: 3, title: 'Discard 3 cards' })
     yield* searchEach(x, [
@@ -287,7 +298,7 @@ defineCard('TWM-163', { trainer: {
 // Special Red Card: only if your opponent has 3 or fewer Prize cards remaining. Your opponent
 // shuffles their hand and puts it on the bottom of their deck. If they put any cards there, they draw 3.
 defineCard('CRI-82', { trainer: {
-  canPlay: x => prizesLeft(x, x.opp) <= 3,
+  canPlay: x => prizesLeft(x, x.opp) <= 3 && x.s.players[x.opp].hand.length > 0,
   *play(x) { if (handToDeckBottom(x, x.opp)) draw(x, 3, x.opp) },
 } })
 
@@ -319,7 +330,7 @@ defineCard('DLR-101', { trainer: {
 } })
 
 // Team Rocket's Transceiver: Search your deck for a Supporter card that has "Team Rocket" in its name…
-defineCard('DRI-178', { trainer: { *play(x) {
+defineCard('DRI-178', { trainer: { canPlay: hasDeck, *play(x) {
   yield* searchToHand(x, { filter: sel.and(sel.trainerOf('Supporter'), sel.nameHas('Team Rocket')), title: 'Choose a Team Rocket Supporter' })
 } } })
 
@@ -334,7 +345,7 @@ defineCard('ASC-212', { trainer: {
 
 // Ultra Ball: only if you discard 2 other cards from your hand. Search your deck for a Pokémon…
 defineCard('MEG-131', { trainer: {
-  canPlay: x => handOthers(x) >= 2,
+  canPlay: x => handOthers(x) >= 2 && hasDeck(x),
   *play(x) {
     yield* discardFromHand(x, { min: 2, max: 2, title: 'Discard 2 cards' })
     yield* searchToHand(x, { filter: sel.pokemon, title: 'Choose a Pokémon' })
@@ -367,16 +378,16 @@ defineCard('PFL-94', { trainer: {
 // ── Standard events after LAIC (5+ lists) ────────────────────────────────
 
 // Dark Bell: Both Active non-{D} Pokémon are now Confused.
-defineCard('PBL-75', { trainer: { *play(x) {
-  for (const p of [x.me, x.opp]) {
-    const slot = active(x, p)
-    if (slot && !is(x, slot, sel.ofType('Darkness'))) applyCondition(x, slot, 'confused')
-  }
-} } })
+const bellTargets = (x: X) => [active(x, x.me), active(x, x.opp)]
+  .filter((s): s is Slot => !!s && !is(x, s, sel.ofType('Darkness')) && s.rotation !== 'confused')
+defineCard('PBL-75', { trainer: {
+  canPlay: x => bellTargets(x).length > 0,
+  *play(x) { for (const slot of bellTargets(x)) applyCondition(x, slot, 'confused') },
+} })
 
 // Hop's Bag: Search your deck for up to 2 Basic Hop's Pokémon and put them onto your Bench. Then,
 // shuffle your deck.
-defineCard('JTG-147', { trainer: { *play(x) {
+defineCard('JTG-147', { trainer: { canPlay: x => hasDeck(x) && x.s.players[x.me].bench.length < sel.benchRoom(x, x.me), *play(x) {
   yield* searchToBench(x, { filter: sel.and(sel.basicPokemon, sel.tagged("Hop's")), max: 2, title: "Put up to 2 Basic Hop's Pokémon onto your Bench" })
 } } })
 
@@ -393,7 +404,7 @@ defineCard('JTG-158', { trainer: {
 } })
 
 // Tera Orb: Search your deck for a Tera Pokémon, reveal it, and put it into your hand. Then, shuffle your deck.
-defineCard('SSP-189', { trainer: { *play(x) { yield* searchToHand(x, { filter: sel.tera, title: 'Choose a Tera Pokémon' }) } } })
+defineCard('SSP-189', { trainer: { canPlay: hasDeck, *play(x) { yield* searchToHand(x, { filter: sel.tera, title: 'Choose a Tera Pokémon' }) } } })
 
 // Transformation Tome: You must play 2 Transformation Tome cards at once. (This effect works one time
 // for 2 cards.) Choose a Basic Pokémon in your discard pile and switch it with 1 of your Basic

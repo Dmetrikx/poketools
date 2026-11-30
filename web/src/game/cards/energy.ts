@@ -5,7 +5,7 @@ import {
   type EnergyUnit, type Source,
 } from './fx'
 
-const { is, isActive, ownerOfSlot } = sel
+const { is, ownerOfSlot } = sel
 const on = (src: Source, slotId: number) => src.slot?.id === slotId
 
 // Boomerang Energy: provides {C}. If this card is discarded by an effect of an attack used by the
@@ -90,9 +90,9 @@ defineCard('POR-87', { energy: {
 
 // Spiky Energy: provides {C}. If the Pokémon this card is attached to is in the Active Spot and is
 // damaged by an attack from your opponent's Pokémon (even if it is Knocked Out), put 2 damage
-// counters on the Attacking Pokémon.
+// counters on the Attacking Pokémon. What counts is where it was when it was hit (Compendium #2371).
 defineCard('JTG-159', { energy: { on: { damagedByAttack(x, ev) {
-  if (x.self && ev.target.id === x.self.id && isActive(x, x.self) && ownerOfSlot(x, ev.attacker) !== x.me) placeCounters(x, ev.attacker, 2)
+  if (x.self && ev.target.id === x.self.id && ev.wasActive && ownerOfSlot(x, ev.attacker) !== x.me) placeCounters(x, ev.attacker, 2)
 } } } })
 
 // Team Rocket's Energy: can only be attached to a Team Rocket's Pokémon; otherwise discard it.
