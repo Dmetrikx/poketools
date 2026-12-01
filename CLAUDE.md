@@ -16,6 +16,8 @@ make dev              # Run backend + frontend (port 8080 + 5173), auto-logged i
 make dev-backend      # Build + exec the Go API server (refuses if :8080 is taken)
 make dev-frontend     # Vite dev server only (port 5173)
 make kill-stale       # Kill a leftover dev server holding :8080
+make check            # Fast check while working: lint, types, tests (no -race, no game fuzz)
+make lint             # go vet, staticcheck, ESLint
 make test             # All Go tests (with -race), then the frontend (vitest) tests
 make test-frontend    # Frontend tests only: catalog, engine, effects, every card, fuzz
 make e2e              # Build, then the browser (Playwright) tests (ARGS="play --headed")
@@ -23,7 +25,7 @@ make shot             # Screenshot the running app (URL=/ OUT=shot.png ARGS="--v
 make catalog          # Rebuild the simulator's card catalog (ARGS=--refresh refetches)
 make sqlc             # Regenerate sqlc query code after modifying SQL
 make build            # Production build (frontend compiled into binary, version via ldflags)
-make deploy-check     # Go tests + vet + frontend tests + build + browser tests + clean tree: ready to push to main
+make deploy-check     # Go tests + lint + frontend tests + build + browser tests + clean tree: ready to push to main
 make deploy-status    # fly status
 make deploy-logs      # fly logs
 ```
@@ -186,6 +188,8 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 - `web/src/game/**/*.test.ts` (vitest, `make test-frontend`): catalog totals against `pool-stats.json`, every LAIC id kept (`fixtures/laic-ids.json`), every print resolving to its card, and all 36 fixture decks; engine rules on synthetic cards; one test per effect hook; scenario tests for every non-trivial card on the real catalog; `coverage.test.ts` (every catalog effect is defined or pending, nothing played in 5+ lists or in a fixture deck is pending); `web/src/cards/canon.test.ts` (print art, canonical fallback, promo codes); `fuzz.test.ts` (each fixture deck vs 2 others with seeded random legal play: card conservation, answerable prompts, replay equals live state)
 - `web/e2e/*.spec.ts` (Playwright, `make e2e`): the built binary in headless Chromium, on port 8090 with a fresh database of sample decks (`playwright.config.ts`). Offline: the server's TCGdex requests fail at once (`HTTPS_PROXY`), and `fixtures.ts` stubs images and `/api/cards` from the catalog. Any console error, uncaught exception or request to another host fails the test. Tests run in parallel as one user, so a test that changes a deck makes its own (`createDeck`). `table.ts` drives the matchup table by `data-*` attributes and labels, never by class name; `play.spec.ts` plays a scripted turn from a seed, and `play-fuzz.spec.ts` keeps taking whatever the table offers. A failure leaves a trace in `web/test-results/`
 
+**Lint**: `make lint`. ESLint (`web/eslint.config.js`) leaves out the React Compiler rules (this app doesn't use the compiler) and skips the React rules in `src/game/`. An `eslint-disable` that no longer does anything is an error. staticcheck's version is pinned in the Makefile to one that runs on the Go version in `go.mod`.
+
 **After a frontend change, look at it**: the `verify-ui` skill (`.claude/skills/verify-ui/`) covers starting the app, `make shot`, the Playwright MCP server (`.mcp.json`) and when to add a browser test. `.claude/settings.json` allows the local build, test and browser commands without asking; never add anything there that pushes, merges or deploys.
 
 `internal/server` tests need `web/dist` to exist (it's embedded). CI creates a placeholder; locally, run `make build-frontend` once.
@@ -219,7 +223,7 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 
 App `poketools-k5-rwq`, region `lax`, volume `poketools_data` at `/data`, scale-to-zero.
 
-**There is exactly one path to production: push to main.** `ci.yml` runs vet, build, race tests, the frontend tests, the frontend build and the browser tests; `fly-deploy.yml` triggers on CI's `workflow_run`, deploys only if CI succeeded, checks out exactly the tested SHA, and passes it as `VERSION`. Deliberately no `make deploy`. Run `make deploy-check` before pushing.
+**There is exactly one path to production: push to main.** `ci.yml` runs vet, staticcheck, ESLint, build, race tests, the frontend tests, the frontend build and the browser tests; `fly-deploy.yml` triggers on CI's `workflow_run`, deploys only if CI succeeded, checks out exactly the tested SHA, and passes it as `VERSION`. Deliberately no `make deploy`. Run `make deploy-check` before pushing.
 
 ## Matchup Simulator
 

@@ -112,6 +112,8 @@ make dev-backend     # Build + exec the Go API server (refuses if :8080 is taken
 make dev-frontend    # Vite dev server only (port 5173)
 make kill-stale      # Kill a leftover dev server holding :8080
 make build           # Production build (frontend → binary with embed.FS, version via ldflags)
+make check           # Fast check while working: lint, types, tests (no -race, no game fuzz)
+make lint            # go vet, staticcheck, ESLint
 make test            # go test -race ./..., then the frontend tests
 make test-frontend   # Frontend (vitest) tests only: simulator catalog, engine, cards, fuzz
 make catalog         # Rebuild the simulator's card catalog from Limitless + TCGdex
@@ -119,7 +121,7 @@ make e2e             # Build, then the browser (Playwright) tests: offline, own 
 make shot            # Screenshot the running app (URL=/ OUT=shot.png)
 make test-v          # go test -race -v ./...
 make sqlc            # Regenerate DB query code from SQL
-make deploy-check    # Tests, vet, frontend tests, build, browser tests, clean tree — ready to push to main
+make deploy-check    # Tests, lint, frontend tests, build, browser tests, clean tree — ready to push to main
 make deploy-status   # fly status
 make deploy-logs     # fly logs
 make clean           # Remove bin/ and web/dist/

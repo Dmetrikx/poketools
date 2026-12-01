@@ -215,6 +215,7 @@ async function main() {
         if (err instanceof Refused) throw err
         console.error(`failed: ${pageUrl}: ${err instanceof Error ? err.message : String(err)}`)
         failed.push(pageUrl)
+        // eslint-disable-next-line preserve-caught-error -- logged above, and ES2020 has no `cause`
         if (++inARow >= MAX_FAILURES) throw new Error(`${MAX_FAILURES} pages in a row failed: stopping`)
       }
     }
