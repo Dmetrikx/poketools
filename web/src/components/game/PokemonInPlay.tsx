@@ -42,6 +42,7 @@ export default function PokemonInPlay({ slot, active }: Props) {
       className={`${styles.slot} ${active ? styles.active : styles.bench} ${markClasses(hit, marks)} ${click ? styles.clickable : ''}`}
       data-drop={`slot:${slot.id}`}
       data-slot={slot.id}
+      data-glow={hit.glow || undefined}
       onClick={click ? e => { e.stopPropagation(); click(e.currentTarget) } : undefined}
       onPointerDown={hit.onPointerDown}
       onKeyDown={onKey}

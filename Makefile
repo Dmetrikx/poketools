@@ -3,7 +3,7 @@ MODULE  := github.com/dariomendez/poketools
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
 .PHONY: dev dev-backend dev-frontend build build-backend build-frontend sqlc catalog test test-v \
-	test-frontend deploy-check deploy-status deploy-logs kill-stale clean help
+	test-frontend e2e deploy-check deploy-status deploy-logs kill-stale clean help
 
 # ── Development ────────────────────────────────────────────────────────────────
 
@@ -78,6 +78,12 @@ test-v: ## Run all Go tests (verbose)
 test-frontend: ## Run the frontend (vitest) tests
 	cd web && npm test
 
+# Runs against bin/poketools on its own port (8090) and a throwaway database,
+# offline, so it's safe next to `make dev`. Installing Chromium does nothing
+# when it's already there.
+e2e: build ## Run the browser (Playwright) tests (ARGS="play --headed" etc.)
+	cd web && npx playwright install chromium && npm run e2e -- $(ARGS)
+
 # ── Deployment ────────────────────────────────────────────────────────────────
 #
 # There is exactly one path to production: push to main. CI runs, and when it
@@ -91,7 +97,9 @@ deploy-check: ## Verify the working tree is ready to be pushed to main
 	@echo "==> vet"
 	@go vet ./...
 	@echo "==> frontend"
-	@cd web && npm test && npm run build
+	@cd web && npm test
+	@echo "==> build and browser tests"
+	@$(MAKE) e2e
 	@echo "==> git"
 	@test -z "$$(git status --porcelain)" || { echo "working tree is dirty"; exit 1; }
 	@echo

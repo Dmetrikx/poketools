@@ -33,9 +33,10 @@ export type LastChange = 'input' | 'undo' | 'reset'
 /**
  * A matchup in progress, saved under `key` after every input and replayed
  * on reload. Inputs that break the rules are refused with an error message.
+ * `seed` fixes the first game when none is saved; new games are always random.
  */
-export function useGame(key: string, signatures: [string, string], decks: [string[], string[]]) {
-  const [game, setGame] = useState<Game>(() => load(key, signatures) ?? new Game(gameDb, { seed: newSeed(), decks }))
+export function useGame(key: string, signatures: [string, string], decks: [string[], string[]], seed?: number) {
+  const [game, setGame] = useState<Game>(() => load(key, signatures) ?? new Game(gameDb, { seed: seed ?? newSeed(), decks }))
   const [version, bump] = useReducer((n: number) => n + 1, 0)
   const [error, setError] = useState<string | null>(null)
   // The saved game replays on load without animating.
