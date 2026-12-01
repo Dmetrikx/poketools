@@ -33,10 +33,14 @@ interface Pending {
   el: HTMLElement
 }
 
-/** The first element under the point whose `data-drop` is accepted. */
+/**
+ * The first element under the point whose `data-drop` is accepted. Cards
+ * sticking out of a Pokémon (Energy, Tools, lower stages) are outside its
+ * box but still count as it.
+ */
 function zoneAt(x: number, y: number, accepts: Set<string>): string | null {
   for (const el of document.elementsFromPoint(x, y)) {
-    const key = (el as HTMLElement).dataset?.drop
+    const key = (el.closest<HTMLElement>('[data-slot]') ?? (el as HTMLElement)).dataset?.drop
     if (key && accepts.has(key)) return key
   }
   return null

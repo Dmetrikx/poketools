@@ -103,14 +103,19 @@
   /* One size drives every card: a Bench card's height. */
   --card-h: clamp(56px, min(14.4cqh, 9.4cqw), 180px);
   --card-w: calc(var(--card-h) * 63 / 88);
+  /* How far a Pokémon's Energy may fan out to its left, as a fraction of its
+     width. Bench gaps fit that plus a neighbor's Tool. The Active Spot has its own. */
+  --energy-out: 0.45;
   position: relative;
   height: 100%;
   display: grid;
-  /* Minimums add up to 12.6 card widths; --card-h keeps that inside the mat. */
+  /* Minimums add up to 12.9 card widths; --card-h keeps that inside the mat.
+     Benches span the middle three columns: equal outer ones keep them
+     centered on the Active Spot. */
   grid-template-columns:
     minmax(calc(var(--card-w) * 1.6), 1fr)
-    minmax(calc(var(--card-w) * 1.1), 1fr)
-    auto
+    minmax(calc(var(--card-w) * 1.4), 1fr)
+    calc(var(--card-w) * 6.4)
     minmax(calc(var(--card-w) * 1.4), 1fr)
     minmax(calc(var(--card-w) * 2.1), 1fr);
   /* Spare height goes between the two Active Spots. */
@@ -124,11 +129,11 @@
     calc(var(--card-h) * 0.92);
   grid-template-areas:
     "fhand   fhand   fhand   fhand  fhand"
-    "fprizes .       fbench  .      fpiles"
+    "fprizes fbench  fbench  fbench fpiles"
     "fprizes stadium factive center fpiles"
     ".       stadium .       center ."
     "nprizes stadium nactive center npiles"
-    "nprizes .       nbench  .      npiles"
+    "nprizes nbench  nbench  nbench npiles"
     "nhand   nhand   nhand   nhand  nhand";
   row-gap: 0.6cqh;
   column-gap: 1.2cqw;
@@ -177,9 +182,11 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: calc(var(--card-w) * 0.3 * var(--bench-scale, 1));
-  width: calc(var(--card-w) * 6.4);
-  padding: 0 calc(var(--card-w) * 0.1);
+  gap: calc(var(--card-w) * (var(--energy-out) + 0.2) * var(--bench-scale, 1));
+  /* Five cards, their gaps, and room for the first one's Energy (mirrored on the right). */
+  width: calc(var(--card-w) * (5.8 + 6 * var(--energy-out)));
+  justify-self: center;
+  padding: 0 calc(var(--card-w) * var(--energy-out));
   border-radius: 14px;
 }
 
