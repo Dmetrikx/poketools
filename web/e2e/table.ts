@@ -35,8 +35,12 @@ export class Table {
     return this.board.locator('[data-slot]').and(this.page.getByLabel(new RegExp(`^${name},`)))
   }
 
-  /** Everything the board shows, as text. */
-  snapshot(): Promise<string> {
+  /**
+   * Everything the board shows, as text. Card art loads after the board, and
+   * until then a card shows its print instead, so this waits for all of it.
+   */
+  async snapshot(): Promise<string> {
+    await expect(this.board.locator('[data-uid]:not(:has(img))')).toHaveCount(0)
     return this.board.ariaSnapshot()
   }
 
