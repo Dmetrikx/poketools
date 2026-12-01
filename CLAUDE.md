@@ -18,10 +18,11 @@ make dev-frontend     # Vite dev server only (port 5173)
 make kill-stale       # Kill a leftover dev server holding :8080
 make test             # All Go tests (with -race), then the frontend (vitest) tests
 make test-frontend    # Frontend tests only: catalog, engine, effects, every card, fuzz
+make e2e              # Build, then the browser (Playwright) tests (ARGS="play --headed")
 make catalog          # Rebuild the simulator's card catalog (ARGS=--refresh refetches)
 make sqlc             # Regenerate sqlc query code after modifying SQL
 make build            # Production build (frontend compiled into binary, version via ldflags)
-make deploy-check     # Go tests + vet + frontend tests and build + clean tree: ready to push to main
+make deploy-check     # Go tests + vet + frontend tests + build + browser tests + clean tree: ready to push to main
 make deploy-status    # fly status
 make deploy-logs      # fly logs
 ```
@@ -182,6 +183,7 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 - `web/src/components/game/*.test.ts`: the table's pure helpers (perspective, targets with a reachability check over fuzzed games, prompt placement, state diffs)
 - `web/src/game/**/rulings.test.ts`: one scenario per Compendium ruling the simulator once got wrong, named with the ruling's id
 - `web/src/game/**/*.test.ts` (vitest, `make test-frontend`): catalog totals against `pool-stats.json`, every LAIC id kept (`fixtures/laic-ids.json`), every print resolving to its card, and all 36 fixture decks; engine rules on synthetic cards; one test per effect hook; scenario tests for every non-trivial card on the real catalog; `coverage.test.ts` (every catalog effect is defined or pending, nothing played in 5+ lists or in a fixture deck is pending); `web/src/cards/canon.test.ts` (print art, canonical fallback, promo codes); `fuzz.test.ts` (each fixture deck vs 2 others with seeded random legal play: card conservation, answerable prompts, replay equals live state)
+- `web/e2e/*.spec.ts` (Playwright, `make e2e`): the built binary in headless Chromium, on port 8090 with a fresh database of sample decks (`playwright.config.ts`). Offline: the server's TCGdex requests fail at once (`HTTPS_PROXY`), and `fixtures.ts` stubs images and `/api/cards` from the catalog. Any console error, uncaught exception or request to another host fails the test. Tests run in parallel as one user, so a test that changes a deck makes its own (`createDeck`). `table.ts` drives the matchup table by `data-*` attributes and labels, never by class name; `play.spec.ts` plays a scripted turn from a seed, and `play-fuzz.spec.ts` keeps taking whatever the table offers. A failure leaves a trace in `web/test-results/`
 
 `internal/server` tests need `web/dist` to exist (it's embedded). CI creates a placeholder; locally, run `make build-frontend` once.
 
@@ -214,11 +216,11 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 
 App `poketools-k5-rwq`, region `lax`, volume `poketools_data` at `/data`, scale-to-zero.
 
-**There is exactly one path to production: push to main.** `ci.yml` runs vet, build, race tests, the frontend tests and the frontend build; `fly-deploy.yml` triggers on CI's `workflow_run`, deploys only if CI succeeded, checks out exactly the tested SHA, and passes it as `VERSION`. Deliberately no `make deploy`. Run `make deploy-check` before pushing.
+**There is exactly one path to production: push to main.** `ci.yml` runs vet, build, race tests, the frontend tests, the frontend build and the browser tests; `fly-deploy.yml` triggers on CI's `workflow_run`, deploys only if CI succeeded, checks out exactly the tested SHA, and passes it as `VERSION`. Deliberately no `make deploy`. Run `make deploy-check` before pushing.
 
 ## Matchup Simulator
 
-`/play?a={deckId}&b={deckId}` plays two of the user's decks against each other, both sides on one screen (hot seat), with every rule and card effect automated. It is frontend-only: no backend state, no migration. It loads as its own chunk.
+`/play?a={deckId}&b={deckId}` plays two of the user's decks against each other, both sides on one screen (hot seat), with every rule and card effect automated. It is frontend-only: no backend state, no migration. It loads as its own chunk. `&seed={n}` (unsigned 32-bit) deals a reproducible first game when none is saved for the pair; New game is always random.
 
 **Card pool.** The 478 distinct cards played at LAIC 2026-27 São Paulo (Limitless tournament 574) and the 8 Standard events after it (585, 584, 583, 582, 581, 580, 579, 578): 3,088 lists. `make catalog` (web/scripts/build-catalog.ts) rebuilds `game/catalog/` from the tournament lists, Limitless card pages (Pokémon text, every international print, Tera rule, CDN image; Ancient / Future / ACE SPEC tags from Limitless search) and TCGdex (trainer and energy text of the exact print, an image for each print from its set listing). Pokémon whose prints overlap are one card, trainers and energy one per name. **Ids are stable**: a card keeps the id it has in the committed `cards.json` (so `defineCard` ids and saved `matchup-*` records stay valid), and the build fails if one disappears (`--accept` overrides), if a card has no image, or if fewer than 30% of trainers have a second print (print discovery broke). Each card's `image` is its own print's TCGdex image, else another print's, else Limitless's; basic energy uses the `swsh` print the server picks. `prints.json` is the main app's copy without rules text: every print key and TCGdex id → `[catalogId, own image]`, plus canonical images and trainer / energy names. Fixture decks stay LAIC-only. Output is committed; `web/scripts/catalog-report.md` lists source differences, image sources and any lost ids. `scripts/fetch-rulings.ts` (from `web/`: `npx vite-node scripts/fetch-rulings.ts -- --dry-run`, then without `--dry-run`) collects the Rulings Compendium rulings for the pool into a gitignored digest, to audit the cards again when the pool changes; it's slow on purpose, and ruling text is never committed (cite `Compendium #id`). `resolveEntry` matches a deck entry by print (PTCG Live promo codes `PR-SV` / `PR-SW` / `PR-ME` read as `SVP` / `SP` / `MEP`), then TCGdex id, then (trainers and energy only) name; a deck with cards outside the pool can't start, and the page names them.
 

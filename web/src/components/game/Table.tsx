@@ -34,6 +34,8 @@ interface Props {
   b: Deck
   ra: ResolvedDeck
   rb: ResolvedDeck
+  /** Deals a reproducible first game (`?seed=`). */
+  seed?: number
 }
 
 type ZoneView = { player: PlayerId; zone: 'discard' | 'deck' }
@@ -55,7 +57,7 @@ const toRect = (el: HTMLElement): Rect => el.getBoundingClientRect()
 const pointRect = (x: number, y: number): Rect => ({ left: x, top: y, width: 0, height: 0 })
 
 /** The matchup table: full viewport, the player who has to act at the bottom. */
-export default function Table({ a, b, ra, rb }: Props) {
+export default function Table({ a, b, ra, rb, seed }: Props) {
   const navigate = useNavigate()
   const key = `matchup-${a.id}-${b.id}`
   const signatures = useMemo<[string, string]>(() => [deckSignature(a.entries ?? []), deckSignature(b.entries ?? [])], [a, b])
@@ -63,7 +65,7 @@ export default function Table({ a, b, ra, rb }: Props) {
   const entries = useMemo<CardEntry[]>(() => [...ra.entries, ...rb.entries], [ra, rb])
   const allEntries = useMemo(() => [...(a.entries ?? []), ...(b.entries ?? [])], [a, b])
   const [imageMap] = useCardImages(allEntries)
-  const g = useGame(key, signatures, decks)
+  const g = useGame(key, signatures, decks, seed)
   const s = g.state
   const prompt = g.prompt
   const legal = g.legal

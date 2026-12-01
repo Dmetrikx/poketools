@@ -36,3 +36,7 @@ Thumbs.db
 
 # Catalog builder response cache
 web/scripts/.cache/
+
+# Playwright output
+web/test-results/
+web/playwright-report/
