@@ -118,6 +118,7 @@ export default function ActionPopover({ rect, title, items, hint, onAct, onClose
 const item = (a: Action, label: string, extra: Partial<PopItem> = {}): PopItem => ({ key: actionKey(a), label, action: a, ...extra })
 
 /** The popover for a picked-up hand card or Pokémon. */
+// eslint-disable-next-line react-refresh/only-export-components -- builds this component's props
 export function sourcePop(v: GameView, legal: Action[], src: Source, rect: Rect): Pop {
   const s = v.state
   const zones = dropTargets(s, legal, src)
@@ -162,6 +163,7 @@ export function sourcePop(v: GameView, legal: Action[], src: Source, rect: Rect)
 }
 
 /** A choice between the several actions one drop or click can mean. */
+// eslint-disable-next-line react-refresh/only-export-components -- builds this component's props
 export function choicePop(v: GameView, actions: Action[], rect: Rect, title: string): Pop {
   return { rect, title, items: actions.map(a => item(a, actionLabel(v.state, a))) }
 }

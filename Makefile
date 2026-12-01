@@ -1,9 +1,12 @@
 BINARY  := poketools
 MODULE  := github.com/dariomendez/poketools
+# The newest release that runs on the Go version in go.mod. CI uses it too
+# (make lint-go).
+STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.7.0
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
 .PHONY: dev dev-backend dev-frontend build build-backend build-frontend sqlc catalog test test-v \
-	test-frontend e2e shot deploy-check deploy-status deploy-logs kill-stale clean help
+	test-frontend lint lint-go check e2e shot deploy-check deploy-status deploy-logs kill-stale clean help
 
 # ── Development ────────────────────────────────────────────────────────────────
 
@@ -78,6 +81,19 @@ test-v: ## Run all Go tests (verbose)
 test-frontend: ## Run the frontend (vitest) tests
 	cd web && npm test
 
+lint: lint-go ## Lint Go (vet, staticcheck) and the frontend (ESLint)
+	cd web && npm run lint
+
+lint-go:
+	go vet ./...
+	go run $(STATICCHECK) ./...
+
+# The inner loop. It leaves out -race, the game fuzz (most of vitest's time),
+# the production build and the browser tests; `make deploy-check` runs them.
+check: lint ## Fast check while working: lint, types, tests (no -race, no game fuzz)
+	go test ./...
+	cd web && npx tsc --noEmit && npm test -- --exclude '**/fuzz.test.ts'
+
 # Runs against bin/poketools on its own port (8090) and a throwaway database,
 # offline, so it's safe next to `make dev`. Installing Chromium does nothing
 # when it's already there.
@@ -102,8 +118,8 @@ shot: ## Screenshot the running app (URL=/ OUT=shot.png ARGS="--viewport 390x844
 deploy-check: ## Verify the working tree is ready to be pushed to main
 	@echo "==> tests"
 	@go test -race ./...
-	@echo "==> vet"
-	@go vet ./...
+	@echo "==> lint"
+	@$(MAKE) lint
 	@echo "==> frontend"
 	@cd web && npm test
 	@echo "==> build and browser tests"

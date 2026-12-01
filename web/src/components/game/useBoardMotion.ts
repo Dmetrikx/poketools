@@ -78,8 +78,10 @@ export function useBoardMotion(v: GameView, lastChange: LastChange, version: num
     el.className = styles.layer
     document.body.appendChild(el)
     layer.current = el
+    // Always the same array: it's only added to and emptied.
+    const stops = running.current
     return () => {
-      for (const stop of running.current.splice(0)) stop()
+      for (const stop of stops.splice(0)) stop()
       el.remove()
     }
   }, [])

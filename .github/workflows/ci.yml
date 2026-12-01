@@ -6,7 +6,7 @@ on:
       - main
 jobs:
   backend:
-    name: Go vet & test
+    name: Go lint & test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,12 +17,12 @@ jobs:
       # web/embed.go embeds web/dist, which is gitignored build output. The
       # backend job doesn't need the real frontend, just something to embed.
       - run: mkdir -p web/dist && touch web/dist/index.html
-      - run: go vet ./...
+      - run: make lint-go
       - run: go build ./...
       - run: go test -race ./...
 
   frontend:
-    name: Frontend typecheck & build
+    name: Frontend lint, test & build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -35,6 +35,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       - run: npm run build
 
