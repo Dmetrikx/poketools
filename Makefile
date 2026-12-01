@@ -3,7 +3,7 @@ MODULE  := github.com/dariomendez/poketools
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
 .PHONY: dev dev-backend dev-frontend build build-backend build-frontend sqlc catalog test test-v \
-	test-frontend e2e deploy-check deploy-status deploy-logs kill-stale clean help
+	test-frontend e2e shot deploy-check deploy-status deploy-logs kill-stale clean help
 
 # ── Development ────────────────────────────────────────────────────────────────
 
@@ -83,6 +83,14 @@ test-frontend: ## Run the frontend (vitest) tests
 # when it's already there.
 e2e: build ## Run the browser (Playwright) tests (ARGS="play --headed" etc.)
 	cd web && npx playwright install chromium && npm run e2e -- $(ARGS)
+
+# Needs a running server (`make dev`); BASE= picks another one. OUT is
+# relative to the repo root. ARGS: see web/scripts/shot.ts.
+BASE ?= http://localhost:5173
+OUT  ?= web/test-results/shot.png
+shot: ## Screenshot the running app (URL=/ OUT=shot.png ARGS="--viewport 390x844")
+	@mkdir -p "$(dir $(OUT))"
+	@cd web && BASE="$(BASE)" npm run --silent shot -- "$(or $(URL),/)" "$(abspath $(OUT))" $(ARGS)
 
 # ── Deployment ────────────────────────────────────────────────────────────────
 #

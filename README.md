@@ -116,6 +116,7 @@ make test            # go test -race ./..., then the frontend tests
 make test-frontend   # Frontend (vitest) tests only: simulator catalog, engine, cards, fuzz
 make catalog         # Rebuild the simulator's card catalog from Limitless + TCGdex
 make e2e             # Build, then the browser (Playwright) tests: offline, own port and database
+make shot            # Screenshot the running app (URL=/ OUT=shot.png)
 make test-v          # go test -race -v ./...
 make sqlc            # Regenerate DB query code from SQL
 make deploy-check    # Tests, vet, frontend tests, build, browser tests, clean tree — ready to push to main
