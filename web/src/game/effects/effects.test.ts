@@ -154,6 +154,20 @@ describe('trainers', () => {
     expect(done.players[0].discard).toContain(ball)
   })
 
+  it('asks even when a search finds nothing, unless the deck is empty', () => {
+    const search = (deck: string[]) => {
+      const s = scenario({ filler: FIRE.id, p0: { active: 'A', hand: ['Ball', GRASS.id, 'Sup'], deck }, p1: { active: 'D' } })
+      return { action: { type: 'playTrainer', card: idOf(s, 0, 'Ball') } as const, grass: idOf(s, 0, GRASS.id), s }
+    }
+    const none = search([FIRE.id, FIRE.id])
+    expect(run(none.s, none.action, [[none.grass]]).pendingPrompt).toMatchObject({ kind: 'chooseCards', options: [], search: true })
+    const done = run(none.s, none.action, [[none.grass], []])
+    expect(done.pendingPrompt).toBeNull()
+    expect(done.players[0].deck).toHaveLength(2)
+    const empty = search([])
+    expect(run(empty.s, empty.action, [[empty.grass]]).pendingPrompt).toBeNull()
+  })
+
   it('one Supporter per turn, none on the first player\'s first turn unless the card says so', () => {
     let s = scenario({ filler: FIRE.id, p0: { active: 'A', hand: ['Sup', 'Sup'] }, p1: { active: 'D' } })
     s = run(s, { type: 'playTrainer', card: hand(s)[0] })

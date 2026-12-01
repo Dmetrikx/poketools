@@ -26,8 +26,8 @@ export function* may(x: X, title: string, player: PlayerId = x.me): Proc<boolean
   return yes === 1
 }
 
-export function* chooseCards(x: X, o: { title: string; options: number[]; min?: number; max?: number; player?: PlayerId; hidden?: boolean }): Proc<number[]> {
-  return yield* ask({ kind: 'chooseCards', player: o.player ?? x.me, title: o.title, options: o.options, min: o.min ?? 1, max: o.max ?? 1, hidden: o.hidden })
+export function* chooseCards(x: X, o: { title: string; options: number[]; min?: number; max?: number; player?: PlayerId; hidden?: boolean; search?: boolean }): Proc<number[]> {
+  return yield* ask({ kind: 'chooseCards', player: o.player ?? x.me, title: o.title, options: o.options, min: o.min ?? 1, max: o.max ?? 1, hidden: o.hidden, search: o.search })
 }
 
 export function* choosePokemon(x: X, o: { title: string; options: Slot[]; min?: number; max?: number; player?: PlayerId }): Proc<Slot[]> {
@@ -157,11 +157,14 @@ export function discardHand(x: X, p: PlayerId = x.me): void {
  * Searches a deck for up to `max` cards passing the filter (a search of a
  * hidden zone may come up empty, so `min` defaults to 0). Returns the
  * picked uids, still in the deck: move them with the op the card names.
+ * The player may look through the whole deck, even when nothing matches; an
+ * empty deck can't be searched.
  */
 export function* searchDeck(x: X, o: { filter: CardFilter; max?: number; min?: number; title: string; player?: PlayerId; valid?: (picked: number[]) => boolean }): Proc<number[]> {
   const p = o.player ?? x.me
-  const options = matching(x, x.s.players[p].deck, o.filter)
-  return yield* chooseCards(x, { title: o.title, options, min: o.min ?? 0, max: o.max ?? 1, player: p })
+  const deck = x.s.players[p].deck
+  const options = matching(x, deck, o.filter)
+  return yield* chooseCards(x, { title: o.title, options, min: o.min ?? 0, max: o.max ?? 1, player: p, search: deck.length > 0 })
 }
 
 /**

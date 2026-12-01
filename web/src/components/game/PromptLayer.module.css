@@ -56,15 +56,35 @@
   padding: 16px;
 }
 
+.trayBody { overflow-y: auto; min-height: 0; }
+
 .trayCards {
   --cw: clamp(92px, 10vw, 150px);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 12px;
-  overflow-y: auto;
-  min-height: 0;
   padding: 12px 6px 6px;
+}
+
+/* Only to look at: smaller than the choices, so more of the deck fits. */
+.rest { margin-top: 10px; padding: 10px 6px 6px; border-top: 1px solid var(--color-border); }
+
+.restTitle {
+  margin-bottom: 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+.restCards {
+  --cw: clamp(68px, 7vw, 96px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 
 .trayCard {
@@ -96,7 +116,7 @@
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
 }
 
-.trayActions { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
+.trayActions { display: flex; flex-wrap: wrap; flex-shrink: 0; align-items: center; gap: 8px; }
 .spacer { flex: 1; }
 
 .dialog {

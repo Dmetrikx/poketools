@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { setup } from '@/game/cards/testkit'
+import { E, setup, uid } from '@/game/cards/testkit'
+import { runStep } from '@/game/engine/game'
+import { gameDb } from '@/game/db'
 import type { Prompt } from '@/game/engine/types'
-import { answersOnClick, canAdd, countLine, placement, toggle } from './promptPicks'
+import { answersOnClick, canAdd, countLine, placement, restOfDeck, toggle } from './promptPicks'
 
 const GOLDEEN = 'PBL-13'
 
@@ -24,6 +26,45 @@ describe('placement', () => {
     expect(placement({ kind: 'order', player: 0, title: '', cards: [1, 2] }, s)).toBe('tray')
     expect(placement({ kind: 'yesNo', player: 0, title: '' }, s)).toBe('dialog')
     expect(placement({ kind: 'chooseOption', player: 0, title: '', options: ['a', 'b'] }, s)).toBe('dialog')
+  })
+})
+
+describe('restOfDeck', () => {
+  const ENERGY_SEARCH = 'POR-72'
+  const search = (deck: string[]) => {
+    const s = setup({ p0: { active: GOLDEEN, hand: [ENERGY_SEARCH], deck }, p1: { active: GOLDEEN } })
+    return runStep(gameDb, s, { action: { type: 'playTrainer', card: uid(s, 0, 'hand', ENERGY_SEARCH) }, answers: [] })
+  }
+
+  it('is what a search can\'t choose', () => {
+    const s = search([GOLDEEN, E.P, GOLDEEN])
+    const [a, energy, b] = s.players[0].deck
+    expect(s.pendingPrompt).toMatchObject({ options: [energy] })
+    expect(restOfDeck(s.pendingPrompt!, s)).toEqual([a, b])
+  })
+
+  it('is the whole deck when nothing matches', () => {
+    const s = search([GOLDEEN, GOLDEEN])
+    expect(s.pendingPrompt).toMatchObject({ options: [] })
+    expect(placement(s.pendingPrompt!, s)).toBe('tray')
+    expect(countLine(s.pendingPrompt!, 0)).toBe('')
+    expect(restOfDeck(s.pendingPrompt!, s)).toEqual(s.players[0].deck)
+  })
+
+  it('is empty for other choices, even of cards in the deck', () => {
+    const s = setup({ p0: { active: GOLDEEN }, p1: { active: GOLDEEN } })
+    const [top] = s.players[0].deck
+    expect(restOfDeck({ kind: 'chooseCards', player: 0, title: '', options: [top], min: 0, max: 1 }, s)).toEqual([])
+    expect(restOfDeck({ kind: 'yesNo', player: 0, title: '' }, s)).toEqual([])
+  })
+
+  it('never shows cards the player is only looking at the top of the deck for', () => {
+    const POKEGEAR = 'SVI-186'
+    const SUPPORTER = 'TWM-145'
+    const s = setup({ p0: { active: GOLDEEN, hand: [POKEGEAR], deck: [SUPPORTER, ...Array<string>(9).fill(E.P)] }, p1: { active: GOLDEEN } })
+    const mid = runStep(gameDb, s, { action: { type: 'playTrainer', card: uid(s, 0, 'hand', POKEGEAR) }, answers: [] })
+    expect(mid.pendingPrompt?.kind).toBe('chooseCards')
+    expect(restOfDeck(mid.pendingPrompt!, mid)).toEqual([])
   })
 })
 

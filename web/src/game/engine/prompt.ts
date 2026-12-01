@@ -2,7 +2,8 @@ import type { Answer, Proc, Prompt } from './types'
 
 /**
  * Asks a question unless the answer is forced: no options (empty answer),
- * every option required, or a single option to pick.
+ * every option required, or a single option to pick. A search that finds
+ * nothing is still asked: the player gets to look through their deck.
  */
 export function* ask(prompt: Prompt): Proc<Answer> {
   const forced = forcedAnswer(prompt)
@@ -14,6 +15,7 @@ export function forcedAnswer(p: Prompt): Answer | null {
   switch (p.kind) {
     case 'chooseCards':
     case 'choosePokemon':
+      if (p.kind === 'chooseCards' && p.search && p.options.length === 0) return null
       if (p.options.length === 0 || p.max === 0) return []
       if (p.min >= p.options.length && p.max >= p.options.length) return [...p.options]
       return null

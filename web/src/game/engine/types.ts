@@ -132,7 +132,8 @@ export interface GameState {
  *   distribute: one count per option, summing to `total`
  */
 export type Prompt =
-  | { kind: 'chooseCards'; player: PlayerId; title: string; options: number[]; min: number; max: number; hidden?: boolean }
+  /** search: the player is searching their deck, so they see all of it, not just the options. */
+  | { kind: 'chooseCards'; player: PlayerId; title: string; options: number[]; min: number; max: number; hidden?: boolean; search?: boolean }
   | { kind: 'choosePokemon'; player: PlayerId; title: string; options: number[]; min: number; max: number }
   | { kind: 'chooseOption'; player: PlayerId; title: string; options: string[] }
   | { kind: 'yesNo'; player: PlayerId; title: string }
