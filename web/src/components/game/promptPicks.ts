@@ -25,6 +25,12 @@ export function placement(p: Prompt, s: GameState): Placement {
   }
 }
 
+/** During a search, the cards in the searched deck that can't be chosen. */
+export function restOfDeck(p: Prompt, s: GameState): number[] {
+  if (p.kind !== 'chooseCards' || !p.search) return []
+  return s.players[p.player].deck.filter(uid => !p.options.includes(uid))
+}
+
 /** Toggles a pick. With one allowed, a new pick replaces the old; past the limit, nothing changes. */
 export function toggle(picks: number[], id: number, max: number): number[] {
   if (picks.includes(id)) return picks.filter(x => x !== id)
@@ -42,6 +48,7 @@ export function countLine(p: Prompt, picked: number): string {
   switch (p.kind) {
     case 'chooseCards':
     case 'choosePokemon': {
+      if (p.options.length === 0) return ''
       const min = Math.min(p.min, p.options.length)
       const range = min === p.max ? `${p.max}` : `${min}–${p.max}`
       return `Choose ${range} · ${picked} chosen`
