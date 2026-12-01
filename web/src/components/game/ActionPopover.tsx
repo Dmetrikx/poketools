@@ -3,7 +3,6 @@ import { actionKey } from '@/game/engine/actions'
 import { attackCost, findSlot, retreatCost, slotName, topCard, usableAttacks } from '@/game/engine/rules'
 import type { Action, EnergyType } from '@/game/engine/types'
 import { actionLabel } from './labels'
-import { ENERGY_COLOR } from './PokemonInPlay'
 import { dropTargets, popoverActions, slotTargets, type Source } from './targets'
 import type { GameView } from './view'
 import ui from './ui.module.css'
@@ -34,6 +33,11 @@ export interface Pop {
   title: string
   items: PopItem[]
   hint?: string
+}
+
+const ENERGY_COLOR: Record<string, string> = {
+  Grass: '#3fa34d', Fire: '#e0533a', Water: '#3a8be0', Lightning: '#e8c632', Psychic: '#a35bd1',
+  Fighting: '#b8743a', Darkness: '#3b3f4f', Metal: '#9aa3ad', Dragon: '#b39a3c', Colorless: '#d9d9d9',
 }
 
 const MARGIN = 8
