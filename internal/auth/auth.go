@@ -1,6 +1,6 @@
-// Package auth implements multi-user accounts: email/password signup and
-// login, and opaque server-side session tokens. Only a hash of each token is
-// stored, so the database alone can't be used to impersonate anyone.
+// Package auth implements multi-user accounts: sign-in with Google, and opaque
+// server-side session tokens. Only a hash of each token is stored, so the
+// database alone can't be used to impersonate anyone.
 package auth
 
 import (
@@ -9,24 +9,20 @@ import (
 	"time"
 )
 
-const (
-	// SessionTTL is how long a session stays valid after login.
-	SessionTTL = 30 * 24 * time.Hour
-
-	minPasswordLen = 8
-	// bcrypt ignores everything past 72 bytes; reject longer passwords
-	// rather than silently truncating them.
-	maxPasswordLen = 72
-)
+// SessionTTL is how long a session stays valid after login.
+const SessionTTL = 30 * 24 * time.Hour
 
 var (
-	// ErrInvalidCredentials is returned for any login failure. The message is
-	// deliberately generic — it never reveals whether the email or the
-	// password was wrong.
-	ErrInvalidCredentials = errors.New("invalid email or password")
-	ErrInvalidEmail       = errors.New("invalid email address")
-	ErrWeakPassword       = errors.New("password must be between 8 and 72 characters")
-	ErrEmailTaken         = errors.New("an account with that email already exists")
+	ErrInvalidEmail = errors.New("invalid email address")
+	// ErrEmailTaken: the email belongs to an account linked to another
+	// Google account.
+	ErrEmailTaken = errors.New("an account with that email already exists")
+	// ErrEmailUnverified: Google hasn't verified the address, so it can
+	// neither open an existing account nor start a new one.
+	ErrEmailUnverified = errors.New("google hasn't verified that email address")
+	// ErrSignupClosed: a sign-in that would create an account while
+	// signups are closed.
+	ErrSignupClosed = errors.New("signups are closed")
 
 	// ErrNotFound is returned by a Repository when a user or live session
 	// doesn't exist.
@@ -34,10 +30,19 @@ var (
 )
 
 type User struct {
-	ID           string    `json:"id"`
-	Email        string    `json:"email"`
-	PasswordHash string    `json:"-"`
-	CreatedAt    time.Time `json:"createdAt"`
+	ID    string `json:"id"`
+	Email string `json:"email"`
+	// GoogleSub is Google's stable id for the account that signs in as this
+	// user; empty until the first Google sign-in (the dev user never has one).
+	GoogleSub string    `json:"-"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// GoogleIdentity is who Google says signed in.
+type GoogleIdentity struct {
+	Sub           string
+	Email         string
+	EmailVerified bool
 }
 
 type Session struct {

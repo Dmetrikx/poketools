@@ -1,14 +1,9 @@
 import { api } from './client'
-import type { AuthState, User } from '@/types/auth'
+import type { AuthState } from '@/types/auth'
 
-interface Credentials {
-  email: string
-  password: string
-}
-
+// Signing in is a full-page redirect through /api/auth/google/login (see
+// LoginPage), not a fetch.
 export const authApi = {
   me: () => api.get<AuthState>('/auth/me'),
-  signup: (c: Credentials) => api.post<{ user: User }>('/auth/signup', c),
-  login: (c: Credentials) => api.post<{ user: User }>('/auth/login', c),
   logout: () => api.post<void>('/auth/logout'),
 }

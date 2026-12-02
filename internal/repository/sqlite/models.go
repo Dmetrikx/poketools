@@ -4,6 +4,10 @@
 
 package sqlitedb
 
+import (
+	"database/sql"
+)
+
 type Deck struct {
 	ID        string `db:"id" json:"id"`
 	UserID    string `db:"user_id" json:"user_id"`
@@ -40,8 +44,8 @@ type Session struct {
 }
 
 type User struct {
-	ID           string `db:"id" json:"id"`
-	Email        string `db:"email" json:"email"`
-	PasswordHash string `db:"password_hash" json:"password_hash"`
-	CreatedAt    int64  `db:"created_at" json:"created_at"`
+	ID        string         `db:"id" json:"id"`
+	Email     string         `db:"email" json:"email"`
+	CreatedAt int64          `db:"created_at" json:"created_at"`
+	GoogleSub sql.NullString `db:"google_sub" json:"google_sub"`
 }

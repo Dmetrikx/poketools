@@ -10,13 +10,14 @@ import { useAuth } from '@/hooks/useAuth'
 const PlayPage = lazy(() => import('@/pages/PlayPage'))
 
 export default function App() {
-  const { user, allowSignup, checking, login, signup, logout } = useAuth()
+  const { user, google, allowSignup, checking, logout } = useAuth()
 
   if (checking) return null
   if (!user) {
-    // Rendered in place of the routes, so after logging in the user lands on
-    // whatever URL they originally opened.
-    return <LoginPage allowSignup={allowSignup} onLogin={login} onSignup={signup} />
+    // Rendered in place of the routes, so after signing in (the login page
+    // passes the URL to Google sign-in as next) the user lands on whatever URL
+    // they originally opened.
+    return <LoginPage google={google} allowSignup={allowSignup} />
   }
 
   return (

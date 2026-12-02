@@ -21,3 +21,16 @@ func TestLoad_DevUser(t *testing.T) {
 		})
 	}
 }
+
+func TestLoad_Google(t *testing.T) {
+	t.Setenv("GOOGLE_CLIENT_ID", "id")
+	t.Setenv("GOOGLE_CLIENT_SECRET", "")
+	if Load().GoogleConfigured() {
+		t.Error("configured without a secret")
+	}
+	t.Setenv("GOOGLE_CLIENT_SECRET", "secret")
+	cfg := Load()
+	if !cfg.GoogleConfigured() || cfg.PublicURL != "http://localhost:5173" {
+		t.Errorf("config = %+v, want Google configured and the Vite URL", cfg)
+	}
+}

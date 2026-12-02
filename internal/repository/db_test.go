@@ -191,3 +191,64 @@ func TestMigrate_ReplacesPreRunnerSchema(t *testing.T) {
 		t.Errorf("decks.created_at type = %q, want INTEGER", colType)
 	}
 }
+
+// 0004 drops password_hash and adds google_sub in place: accounts made before
+// Google sign-in keep their sessions and decks, unlinked until their first
+// Google login.
+func TestMigrate_GoogleAccountsKeepsUsers(t *testing.T) {
+	db := openTemp(t)
+	if _, err := db.Exec(`CREATE TABLE schema_migrations (
+		version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at INTEGER NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	all, err := loadMigrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range all {
+		if m.version < 4 {
+			if err := applyMigration(db, m); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, q := range []string{
+		`INSERT INTO users (id, email, password_hash, created_at) VALUES ('u1', 'ash@example.com', 'hash', 1)`,
+		`INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES ('s1', 'u1', 1, 2)`,
+		`INSERT INTO decks (id, user_id, name, created_at, updated_at) VALUES ('d1', 'u1', 'Pikachu', 1, 1)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+
+	if err := Migrate(db, nil); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	var email string
+	var sub sql.NullString
+	if err := db.QueryRow(`SELECT email, google_sub FROM users WHERE id = 'u1'`).Scan(&email, &sub); err != nil {
+		t.Fatalf("user after 0004: %v", err)
+	}
+	if email != "ash@example.com" || sub.Valid {
+		t.Errorf("user = %q, %v; want the same email and no google_sub", email, sub)
+	}
+	var n int
+	db.QueryRow(`SELECT (SELECT COUNT(*) FROM sessions) + (SELECT COUNT(*) FROM decks)`).Scan(&n) //nolint:errcheck
+	if n != 2 {
+		t.Errorf("%d sessions + decks after 0004, want 2", n)
+	}
+
+	// Unlinked accounts share NULL; a sub belongs to one account.
+	for _, q := range []string{
+		`INSERT INTO users (id, email, created_at) VALUES ('u2', 'misty@example.com', 1)`,
+		`UPDATE users SET google_sub = 'g1' WHERE id = 'u1'`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE users SET google_sub = 'g1' WHERE id = 'u2'`); err == nil {
+		t.Error("two accounts with the same google_sub")
+	}
+}

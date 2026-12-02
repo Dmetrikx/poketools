@@ -8,7 +8,7 @@ A multi-user Pokemon TCG deck tool. Import decklists (PTCG Live or Limitless) an
 |---|---|
 | Backend | Go, [chi](https://github.com/go-chi/chi) router |
 | Database | SQLite via [modernc/sqlite](https://pkg.go.dev/modernc.org/sqlite) (CGO-free), numbered migrations |
-| Auth | Email + bcrypt, server-side sessions stored hashed in SQLite |
+| Auth | Sign in with Google (OAuth code flow + PKCE), server-side sessions stored hashed in SQLite |
 | DB queries | [sqlc](https://sqlc.dev) — type-safe Go generated from SQL |
 | Card data | [TCGdex API](https://tcgdex.dev) with in-memory cache |
 | Frontend | React 18 + TypeScript, Vite |
@@ -62,9 +62,9 @@ poketools/
 │
 ├── internal/
 │   ├── api/                    # HTTP handlers (auth, deck, card) + RequireAuth middleware
-│   ├── auth/                   # Accounts: signup/login, sessions, context helpers
+│   ├── auth/                   # Accounts: Google sign-in, sessions, context helpers
 │   ├── card/                   # Card domain type + CardService (proxies TCGdex)
-│   ├── config/                 # Env-based config (PORT, DATABASE_PATH, ENV, ALLOW_SIGNUP, DEV_*)
+│   ├── config/                 # Env-based config (PORT, DATABASE_PATH, ENV, PUBLIC_URL, GOOGLE_*, ALLOW_SIGNUP, DEV_*)
 │   ├── deck/                   # Deck domain types + DeckService (scoped per user)
 │   ├── sampledecks/            # Sample decks for new accounts (embedded decks.json)
 │   ├── format/
@@ -139,7 +139,9 @@ The server reads configuration from environment variables. All have sensible def
 | `PORT` | `8080` | HTTP listen port |
 | `DATABASE_PATH` | `poketools.db` | SQLite file path |
 | `ENV` | `development` | `development` or `production` (non-development sets `Secure` on the session cookie) |
-| `ALLOW_SIGNUP` | `true` | Set to `false` to close registration |
+| `PUBLIC_URL` | `http://localhost:5173` | Where the site is served; Google returns to `{PUBLIC_URL}/api/auth/google/callback` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | empty | The Google OAuth client. Required outside development (the server won't start without them); optional locally, where `DEV_USER` logs you in anyway |
+| `ALLOW_SIGNUP` | `true` | Set to `false` to stop Google sign-in from creating accounts (existing ones can still sign in) |
 | `DEV_USER` | empty | Email to log every visitor in as. Set by `make dev` (`dev@poketools.local`); ignored unless `ENV=development`. Never set it in production |
 
 ---
@@ -152,10 +154,10 @@ All endpoints are under `/api`. Everything except `/api/auth/*` requires a sessi
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/api/auth/signup` | Create an account `{ email, password }` (8–72 chars) and log in. `403` when signups are closed, `409` if the email is taken |
-| `POST` | `/api/auth/login` | Log in `{ email, password }` |
+| `GET` | `/api/auth/google/login?next=` | Redirects to Google's sign-in; `next` is the path to return to |
+| `GET` | `/api/auth/google/callback` | Google returns here: logs in (creating the account, with the sample decks, if new and signups are open; linking an existing account by verified email) and redirects to `next`, or to `/?login=cancelled\|expired\|closed\|unverified\|taken\|failed` |
 | `POST` | `/api/auth/logout` | End the session |
-| `GET` | `/api/auth/me` | `{ user \| null, allowSignup }`, always `200`. With `DEV_USER` set, logs in visitors without a session |
+| `GET` | `/api/auth/me` | `{ user \| null, google, allowSignup }`, always `200`. With `DEV_USER` set, logs in visitors without a session |
 
 ### Decks
 
@@ -216,7 +218,7 @@ GET /health  →  200 "ok"
 The schema lives in numbered migrations under `internal/repository/migrations/`, applied automatically on startup and recorded (with checksums) in `schema_migrations`.
 
 ```sql
-users        (id, email, password_hash, created_at)
+users        (id, email, google_sub, created_at)
 sessions     (id = sha256(token), user_id, created_at, expires_at)
 decks        (id, user_id, name, format, created_at, updated_at)
 deck_entries (id, deck_id, card_id, name, set_code, number, count, section, position, image_url)
@@ -353,10 +355,12 @@ fly ssh console -C "sqlite3 /data/poketools.db .dump" > backup.sql
 
 ### Environment variables
 
-Non-secret config is managed in `fly.toml` under `[env]`. Secrets (if ever needed) go through `fly secrets set`, never `[env]`:
+Non-secret config is managed in `fly.toml` under `[env]`. Secrets go through `fly secrets set`, never `[env]`:
 
 ```bash
-fly secrets set MY_SECRET=value
+# The Google OAuth client (Google Cloud Console → APIs & Services → Credentials → OAuth client ID, type
+# Web application) with the authorized redirect URI https://poketools-k5-rwq.fly.dev/api/auth/google/callback
+fly secrets set -a poketools-k5-rwq GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=…
 ```
 
 | Variable | Value in production |
@@ -364,4 +368,6 @@ fly secrets set MY_SECRET=value
 | `PORT` | `8080` |
 | `DATABASE_PATH` | `/data/poketools.db` |
 | `ENV` | `production` |
+| `PUBLIC_URL` | `https://poketools-k5-rwq.fly.dev` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Fly secrets |
 | `ALLOW_SIGNUP` | unset (`true`). Set `ALLOW_SIGNUP = "false"` under `[env]` to close registration |

@@ -12,6 +12,7 @@ primary_region = 'lax'
   DATABASE_PATH = '/data/poketools.db'
   ENV = 'production'
   PORT = '8080'
+  PUBLIC_URL = 'https://poketools-k5-rwq.fly.dev'
 
 [[mounts]]
   source = 'poketools_data'

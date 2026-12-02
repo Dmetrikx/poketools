@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-**Poketools** is a multi-user Pokémon TCG deck builder: import decklists (PTCG Live, Limitless) and play any two decks against each other in the **matchup simulator** (`/play`), a full-rules engine for the cards played at LAIC 2026-27 and the Standard events after it. The simulator is the core feature. Decks can also be edited and given custom card art and two cover cards. There's deliberately no export. It's a Go REST API with a React + TypeScript SPA embedded in the binary, SQLite on a Fly.io volume.
+**Poketools** is a multi-user Pokémon TCG deck builder (accounts through Google sign-in): import decklists (PTCG Live, Limitless) and play any two decks against each other in the **matchup simulator** (`/play`), a full-rules engine for the cards played at LAIC 2026-27 and the Standard events after it. The simulator is the core feature. Decks can also be edited and given custom card art and two cover cards. There's deliberately no export. It's a Go REST API with a React + TypeScript SPA embedded in the binary, SQLite on a Fly.io volume.
 
 It follows the same layout and conventions as the user's other projects started from go-fly-template (calendario, necroLog, palTracker). When in doubt, match necroLog.
 
@@ -12,7 +12,7 @@ It follows the same layout and conventions as the user's other projects started 
 
 ```bash
 make dev              # Run backend + frontend (port 8080 + 5173), auto-logged in with sample decks
-                      # (DEV_USER= make dev: normal login page)
+                      # (DEV_USER= make dev: the login page; needs GOOGLE_CLIENT_ID/SECRET to sign in)
 make dev-backend      # Build + exec the Go API server (refuses if :8080 is taken)
 make dev-frontend     # Vite dev server only (port 5173)
 make kill-stale       # Kill a leftover dev server holding :8080
@@ -36,7 +36,7 @@ make deploy-logs      # fly logs
 ### Technology Stack
 - **Backend**: Go 1.25 with chi router
 - **Database**: SQLite (modernc/sqlite, CGO-free), sqlc for queries, numbered migrations
-- **Auth**: email + bcrypt passwords, server-side sessions (hashed tokens in SQLite)
+- **Auth**: sign in with Google only (OAuth code flow with PKCE, `golang.org/x/oauth2`), server-side sessions (hashed tokens in SQLite)
 - **Card data**: TCGdex API with in-memory 15-minute cache
 - **Frontend**: React 18 + TypeScript + Vite, CSS modules
 
@@ -49,6 +49,7 @@ make deploy-logs      # fly logs
 - **SQLite pragmas go in the DSN** (`repository.Open`), never `db.Exec`. `foreign_keys` and `busy_timeout` are per-connection; Exec only configures one pooled connection.
 - **The `/*` SPA route stays outside `RequireAuth`.** The login page is served by it. And its fallback rewrites to `/`, not `/index.html` (FileServer redirects `/index.html` → `./`, which loops on nested routes).
 - **Only `sha256(token)` is stored for sessions.** The raw token exists only in the `poketools_session` cookie (HttpOnly, SameSite=Lax, Secure outside development).
+- **Google sign-in redirects only within the site.** `next` goes through `safeNext` (`auth_handler.go`): a path, never `//host` or `/\host`. The callback checks the `state` against the short-lived `poketools_oauth` cookie (path `/api/auth/google`) set by `/google/login`, which also holds the PKCE verifier. Accounts are found by `google_sub`, else an unlinked account with the same *verified* email is linked (how pre-Google accounts carry over), else one is created if `ALLOW_SIGNUP`. Outside development the server refuses to start without `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
 - **Auto-login needs `DEV_USER` *and* `ENV=development`.** `ENV` defaults to development, so `DEV_USER` must never have a default in the code or be set in `fly.toml` or the Dockerfile; only `make dev-backend` sets it. `config.Load` clears `DevUser` in any other environment. `auth.Service.StartSession` checks no credentials: only the dev auto-login in `AuthHandler.Me` may call it.
 - **Secrets go through `fly secrets set`**, never `[env]` in fly.toml. Never bulk-import a `.env` into fly secrets.
 
@@ -70,7 +71,8 @@ cmd/server/main.go
   ├─ config.Load()
   ├─ repository.Open() + repository.Migrate()
   ├─ auth.NewService(sqlitedb.NewUserRepository(db))
-  ├─ api.NewAuthHandler(authSvc, cfg.AllowSignup, cfg.IsDevelopment())
+  ├─ auth.NewGoogle(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.PublicURL)  # required outside development
+  ├─ api.NewAuthHandler(authSvc, google, cfg.AllowSignup, cfg.IsDevelopment())
   ├─ card.NewService(tcgdex.New()) → api.NewCardHandler
   ├─ deck.NewService(sqlitedb.NewDeckRepository(db), cardSvc) → api.NewDeckHandler
   ├─ authHandler.OnSignup → sampledecks.Seed  # every new account gets the sample decks
@@ -86,16 +88,17 @@ cmd/server/main.go                   # Entry point, wiring, session cleanup tick
 
 internal/
   api/                               # HTTP handlers (thin)
-    auth_handler.go                  # signup / login / logout / me, session cookie
+    auth_handler.go                  # Google login + callback, logout, me; session + OAuth cookies
     auth_middleware.go               # RequireAuth, userID(r)
     deck_handler.go                  # Deck CRUD, entries, covers, import (+ reviewed art)
     card_handler.go                  # Card search + detail
     response.go                      # writeJSON / writeError
   auth/                              # Accounts domain
     auth.go                          # User, Session, errors, WithUser/UserFrom
-    service.go                       # Signup, Login, Logout, Authenticate, Repository
+    service.go                       # LoginWithGoogle, Logout, Authenticate, Repository
+    google.go                        # Google OAuth client (code exchange, userinfo)
   card/                              # Card domain (proxies TCGdex)
-  config/config.go                   # PORT, DATABASE_PATH, ENV, ALLOW_SIGNUP, DEV_USER
+  config/config.go                   # PORT, DATABASE_PATH, ENV, PUBLIC_URL, GOOGLE_*, ALLOW_SIGNUP, DEV_USER
   deck/                              # Deck domain
     deck.go                          # Deck, CardEntry, Section, ErrNotFound
     service.go                       # Service + Repository (all methods take userID)
@@ -143,9 +146,10 @@ Schema lives in `internal/repository/migrations/`, applied on startup by `reposi
 - `0001_init.sql`: baseline decks/entries (drops pre-runner tables)
 - `0002_accounts.sql`: users, sessions, and decks recreated with `user_id`
 - `0003_deck_covers.sql`: up to two cover cards per deck
+- `0004_google_accounts.sql`: drops `password_hash`, adds `google_sub` (unique; NULL until the first Google sign-in)
 
 **Tables**:
-- `users(id, email UNIQUE COLLATE NOCASE, password_hash, created_at)`
+- `users(id, email UNIQUE COLLATE NOCASE, created_at, google_sub UNIQUE NULL)`
 - `sessions(id = sha256(token), user_id → users, created_at, expires_at)`
 - `decks(id, user_id → users, name, format, created_at, updated_at)`
 - `deck_entries(id, deck_id → decks, card_id, name, set_code, number, count, section, position, image_url)`, where `section ∈ pokemon | trainer | energy`
@@ -160,10 +164,10 @@ All foreign keys `ON DELETE CASCADE`.
 ## API Routes
 
 **Public**
-- `POST /api/auth/signup` `{email, password}` → 201 `{user}` + cookie; the account starts with the sample decks (403 if `ALLOW_SIGNUP=false`, 409 if email taken, 400 on validation)
-- `POST /api/auth/login` `{email, password}` → 200 `{user}` + cookie, 401 on bad credentials
+- `GET /api/auth/google/login?next=` → 302 to Google (404 if Google isn't configured)
+- `GET /api/auth/google/callback` → 302 to `next` with the session cookie; a new account starts with the sample decks. Failures → `/?login=cancelled|expired|closed|unverified|taken|failed`, which `LoginPage` explains
 - `POST /api/auth/logout` → 204, clears cookie
-- `GET /api/auth/me` → 200 `{user | null, allowSignup}` (never 401); with `DEV_USER` set, a visitor without a live session is logged in as that user (a live session for any account is kept)
+- `GET /api/auth/me` → 200 `{user | null, google, allowSignup}` (never 401); with `DEV_USER` set, a visitor without a live session is logged in as that user (a live session for any account is kept)
 - `GET /health` → `200 "ok"`
 - `GET /*` → SPA
 
@@ -177,12 +181,12 @@ All foreign keys `ON DELETE CASCADE`.
 
 Standard library `testing` only, with fakes over mocks. `make test` runs with `-race`.
 
-- `internal/auth/service_test.go`: service against a fake repository (bcrypt at `MinCost`, injectable clock)
-- `internal/server/router_test.go`: the real router over a temp SQLite DB with cookie-jar clients and an offline `fakeTCGdex`; covers auth, dev auto-login, sample decks on signup, isolation between users, deck covers, import card resolution, and the SPA fallback
+- `internal/auth/service_test.go`: `LoginWithGoogle` (new, linked, linked by verified email, closed signups) against a fake repository with an injectable clock; `google_test.go`: the OAuth client against an `httptest` Google
+- `internal/server/router_test.go`: the real router over a temp SQLite DB with cookie-jar clients and an offline `fakeTCGdex`; covers Google sign-in through a `fakeGoogle` (callback state, safe `next`, closed signups, not configured), dev auto-login, sample decks on signup, isolation between users, deck covers, import card resolution, and the SPA fallback
 - `internal/card/service_test.go`: `Resolve` ID candidates and Pocket filtering against a fake TCGdex; `pkg/tcgdex/client_test.go`: the client against `httptest`
 - `internal/config/config_test.go`: dev settings are off by default and cleared outside development
 - `internal/sampledecks/sampledecks_test.go`: seeds the embedded sample decks into a temp SQLite DB, offline (60 cards and two Pokémon covers each); never adds to existing decks; bad input fails before anything is saved. `web/src/game/catalog/samples.test.ts` checks every sample deck still resolves in the catalog
-- `internal/repository/db_test.go`: migration runner, pragma-per-connection, pre-runner schema replacement
+- `internal/repository/db_test.go`: migration runner, pragma-per-connection, pre-runner schema replacement, 0004 keeping existing users
 - `internal/format/*/parser_test.go`: import + roundtrip per format
 - `web/src/components/game/*.test.ts`: the table's pure helpers (perspective, targets with a reachability check over fuzzed games, prompt placement, state diffs)
 - `web/src/game/**/rulings.test.ts`: one scenario per Compendium ruling the simulator once got wrong, named with the ruling's id
@@ -199,7 +203,7 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 
 - `src/api/client.ts` wraps fetch; any 401 from a non-auth endpoint dispatches `auth:unauthorized`, which `useAuth` turns into a return to the login page.
 - In development, `useAuth` retries `/auth/me` every second until the API answers, because Vite starts before the Go build finishes.
-- `App.tsx` renders `LoginPage` in place of the routes when there's no user, so the user lands back on the URL they opened.
+- `App.tsx` renders `LoginPage` in place of the routes when there's no user. Its "Continue with Google" is a plain link (a full navigation) to `/api/auth/google/login?next={current URL}`, so the user lands back on the URL they opened; it explains a `?login=` failure and drops the param.
 - The matchup simulator is the app's core feature. Each home deck tile has a primary "Play" button that opens `/play?a={id}`; the navbar's Play and the home page's "Play matchup" open `/play` with no deck chosen. `MatchupSetup` shows two player slots above a grid of the user's decks (covers through `useDeckCovers`): a click on a deck fills the active slot, then activates the other slot if it's empty, and once both are filled the page scrolls back up to Start. Each slot says whether the simulator supports its deck. Test Draw (opening hands, once the core feature) was removed; `main.tsx` deletes the `practice-*` keys it left in localStorage.
 - Every page sets the tab title with `useTitle` ("{page} · Poketools"). The tab icon is `web/public/favicon.svg`; Vite copies `public/` into `dist/`, so the Go file server serves it rather than the SPA fallback.
 - Cover cards: `useDeckCovers` uses the saved `covers`. For any empty slot (a new deck, or a cover whose entry was deleted), it picks the highest-HP Pokémon with `fillCovers` and saves the pick with `PUT /covers`. Users change a cover by clicking it in the editor header (`CoverPickerModal`). Entry → TCGdex card lookup is shared through `resolveCard` in `api/cards.ts`.
@@ -217,7 +221,9 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 | `PORT` | `8080` | |
 | `DATABASE_PATH` | `poketools.db` | `/data/poketools.db` on Fly |
 | `ENV` | `development` | anything else turns on `Secure` cookies |
-| `ALLOW_SIGNUP` | `true` | `false` closes registration (403) |
+| `PUBLIC_URL` | `http://localhost:5173` | `https://poketools-k5-rwq.fly.dev` in fly.toml; Google's redirect URI is `{PUBLIC_URL}/api/auth/google/callback` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | empty | Fly secrets; required outside development. Locally: `GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… DEV_USER= make dev` (redirect URI `http://localhost:5173/api/auth/google/callback`) |
+| `ALLOW_SIGNUP` | `true` | `false` stops Google sign-in from creating accounts; existing ones still sign in |
 | `DEV_USER` | empty | Auto-login email, set by `make dev` (`dev@poketools.local`); ignored unless `ENV=development`. Gets the sample decks at startup whenever it has none |
 
 ## Deployment (Fly.io)

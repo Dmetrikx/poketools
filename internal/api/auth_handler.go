@@ -2,32 +2,52 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
+
+	"golang.org/x/oauth2"
 
 	"github.com/dariomendez/poketools/internal/auth"
 )
 
-const sessionCookieName = "poketools_session"
+const (
+	sessionCookieName = "poketools_session"
 
-// failedLoginDelay slows down credential guessing. It is per request, not a
-// real rate limit.
-const failedLoginDelay = 500 * time.Millisecond
+	// oauthCookieName holds a sign-in's state, PKCE verifier and return path
+	// between the redirect to Google and the callback.
+	oauthCookieName = "poketools_oauth"
+	oauthCookiePath = "/api/auth/google"
+	oauthTTL        = 10 * time.Minute
+)
 
-// AuthHandler holds HTTP handlers for signup/login/logout/session-check.
+// GoogleOAuth is Google's side of sign-in: *auth.Google in production, a fake
+// in tests.
+type GoogleOAuth interface {
+	AuthCodeURL(state, verifier string) string
+	Exchange(ctx context.Context, code, verifier string) (auth.GoogleIdentity, error)
+}
+
+// AuthHandler holds HTTP handlers for Google sign-in, logout and the session
+// check.
 type AuthHandler struct {
 	svc         *auth.Service
+	google      GoogleOAuth // nil when not configured (development only)
 	allowSignup bool
 	isDev       bool
 	devUser     *auth.User                        // see SetDevUser
 	onSignup    func(context.Context, *auth.User) // see OnSignup
 }
 
-func NewAuthHandler(svc *auth.Service, allowSignup, isDev bool) *AuthHandler {
-	return &AuthHandler{svc: svc, allowSignup: allowSignup, isDev: isDev}
+// NewAuthHandler builds the handler. google may be nil, which turns sign-in
+// off; main allows that only in development.
+func NewAuthHandler(svc *auth.Service, google GoogleOAuth, allowSignup, isDev bool) *AuthHandler {
+	return &AuthHandler{svc: svc, google: google, allowSignup: allowSignup, isDev: isDev}
 }
 
 // SetDevUser turns on auto-login: Me logs any visitor without a live session
@@ -44,64 +64,88 @@ func (h *AuthHandler) OnSignup(f func(context.Context, *auth.User)) {
 	h.onSignup = f
 }
 
-type credentials struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+type oauthState struct {
+	State    string `json:"s"`
+	Verifier string `json:"v"`
+	Next     string `json:"n"`
 }
 
-// Signup handles POST /api/auth/signup
-func (h *AuthHandler) Signup(w http.ResponseWriter, r *http.Request) {
-	if !h.allowSignup {
-		writeError(w, http.StatusForbidden, "signups are closed")
+// GoogleLogin handles GET /api/auth/google/login?next=: it sends the browser
+// to Google, which comes back to GoogleCallback.
+func (h *AuthHandler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
+	if h.google == nil {
+		http.NotFound(w, r)
 		return
 	}
-	var body credentials
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+	st := oauthState{
+		State:    oauth2.GenerateVerifier(),
+		Verifier: oauth2.GenerateVerifier(),
+		Next:     safeNext(r.URL.Query().Get("next")),
+	}
+	b, _ := json.Marshal(st)
+	h.setCookie(w, oauthCookieName, base64.RawURLEncoding.EncodeToString(b), oauthCookiePath, int(oauthTTL.Seconds()))
+	http.Redirect(w, r, h.google.AuthCodeURL(st.State, st.Verifier), http.StatusFound)
+}
+
+// GoogleCallback handles GET /api/auth/google/callback: it logs in whoever
+// signed in with Google and sends them back where they started. Failures go
+// to /?login={reason}, which the login page explains.
+func (h *AuthHandler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
+	if h.google == nil {
+		http.NotFound(w, r)
+		return
+	}
+	var st oauthState
+	c, err := r.Cookie(oauthCookieName)
+	if err == nil {
+		var b []byte
+		if b, err = base64.RawURLEncoding.DecodeString(c.Value); err == nil {
+			err = json.Unmarshal(b, &st)
+		}
+	}
+	h.setCookie(w, oauthCookieName, "", oauthCookiePath, -1)
+	q := r.URL.Query()
+	if err != nil || st.State == "" || q.Get("state") != st.State {
+		loginFailed(w, r, "expired")
+		return
+	}
+	if q.Get("error") != "" || q.Get("code") == "" {
+		loginFailed(w, r, "cancelled")
 		return
 	}
 
-	u, token, err := h.svc.Signup(r.Context(), body.Email, body.Password)
+	id, err := h.google.Exchange(r.Context(), q.Get("code"), st.Verifier)
+	if err != nil {
+		slog.Warn("google sign-in", "err", err)
+		loginFailed(w, r, "failed")
+		return
+	}
+	u, token, created, err := h.svc.LoginWithGoogle(r.Context(), id, h.allowSignup)
 	switch {
-	case errors.Is(err, auth.ErrInvalidEmail), errors.Is(err, auth.ErrWeakPassword):
-		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, auth.ErrSignupClosed):
+		loginFailed(w, r, "closed")
+		return
+	case errors.Is(err, auth.ErrEmailUnverified), errors.Is(err, auth.ErrInvalidEmail):
+		loginFailed(w, r, "unverified")
 		return
 	case errors.Is(err, auth.ErrEmailTaken):
-		writeError(w, http.StatusConflict, err.Error())
+		loginFailed(w, r, "taken")
 		return
 	case err != nil:
-		writeError(w, http.StatusInternalServerError, err.Error())
+		slog.Error("google sign-in", "err", err)
+		loginFailed(w, r, "failed")
 		return
 	}
 
-	if h.onSignup != nil {
+	if created && h.onSignup != nil {
 		h.onSignup(context.WithoutCancel(r.Context()), u)
 	}
-	h.setSessionCookie(w, token, int(auth.SessionTTL.Seconds()))
-	writeJSON(w, http.StatusCreated, map[string]any{"user": u})
+	h.setCookie(w, sessionCookieName, token, "/", int(auth.SessionTTL.Seconds()))
+	http.Redirect(w, r, safeNext(st.Next), http.StatusFound)
 }
 
-// Login handles POST /api/auth/login
-func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
-	var body credentials
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-
-	u, token, err := h.svc.Login(r.Context(), body.Email, body.Password)
-	if errors.Is(err, auth.ErrInvalidCredentials) {
-		time.Sleep(failedLoginDelay)
-		writeError(w, http.StatusUnauthorized, err.Error())
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-
-	h.setSessionCookie(w, token, int(auth.SessionTTL.Seconds()))
-	writeJSON(w, http.StatusOK, map[string]any{"user": u})
+func loginFailed(w http.ResponseWriter, r *http.Request, reason string) {
+	http.Redirect(w, r, "/?login="+reason, http.StatusFound)
 }
 
 // Logout handles POST /api/auth/logout
@@ -109,14 +153,15 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookieName); err == nil {
 		_ = h.svc.Logout(r.Context(), c.Value)
 	}
-	h.setSessionCookie(w, "", -1)
+	h.setCookie(w, sessionCookieName, "", "/", -1)
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // Me handles GET /api/auth/me. It is public and always 200, so the frontend
-// can learn both whether it is logged in and whether signups are open
-// without provoking a 401. With a dev user set, it also logs in visitors who
-// have no live session; a live session for any account is left alone.
+// can learn whether it is logged in, whether Google sign-in is available and
+// whether it may create accounts, without provoking a 401. With a dev user
+// set, it also logs in visitors who have no live session; a live session for
+// any account is left alone.
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	var user *auth.User
 	c, err := r.Cookie(sessionCookieName)
@@ -131,23 +176,39 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 			slog.Error("dev auto-login", "err", err)
 		} else {
 			user = h.devUser
-			h.setSessionCookie(w, token, int(auth.SessionTTL.Seconds()))
+			h.setCookie(w, sessionCookieName, token, "/", int(auth.SessionTTL.Seconds()))
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":        user,
+		"google":      h.google != nil,
 		"allowSignup": h.allowSignup,
 	})
 }
 
-func (h *AuthHandler) setSessionCookie(w http.ResponseWriter, token string, maxAge int) {
+func (h *AuthHandler) setCookie(w http.ResponseWriter, name, value, path string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    token,
-		Path:     "/",
+		Name:     name,
+		Value:    value,
+		Path:     path,
 		HttpOnly: true,
 		Secure:   !h.isDev,
+		// Lax, not Strict: the callback is a top-level navigation from
+		// Google, and Strict would leave the OAuth cookie behind.
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   maxAge,
 	})
+}
+
+// safeNext keeps the post-login redirect on this site: a path ("/play?a=…"),
+// never "//host" or "/\host", which browsers read as another site.
+func safeNext(next string) string {
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
+		return "/"
+	}
+	u, err := url.Parse(next)
+	if err != nil || u.Scheme != "" || u.Host != "" || strings.ContainsAny(next, "\r\n\t") {
+		return "/"
+	}
+	return next
 }

@@ -11,6 +11,7 @@ const DEV_RETRY_MS = 1000
 // finished building, and giving up would show the login page.
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null)
+  const [google, setGoogle] = useState(false)
   const [allowSignup, setAllowSignup] = useState(false)
   const [checking, setChecking] = useState(true)
 
@@ -23,6 +24,7 @@ export function useAuth() {
         const s = await authApi.me()
         if (cancelled) return
         setUser(s.user)
+        setGoogle(s.google)
         setAllowSignup(s.allowSignup)
       } catch {
         if (cancelled) return
@@ -45,20 +47,10 @@ export function useAuth() {
     }
   }, [])
 
-  const login = useCallback(async (email: string, password: string) => {
-    const { user } = await authApi.login({ email, password })
-    setUser(user)
-  }, [])
-
-  const signup = useCallback(async (email: string, password: string) => {
-    const { user } = await authApi.signup({ email, password })
-    setUser(user)
-  }, [])
-
   const logout = useCallback(async () => {
     await authApi.logout().catch(() => undefined)
     setUser(null)
   }, [])
 
-  return { user, allowSignup, checking, login, signup, logout }
+  return { user, google, allowSignup, checking, logout }
 }

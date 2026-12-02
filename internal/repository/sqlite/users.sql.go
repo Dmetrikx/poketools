@@ -7,32 +7,33 @@ package sqlitedb
 
 import (
 	"context"
+	"database/sql"
 )
 
 const createUser = `-- name: CreateUser :exec
-INSERT INTO users (id, email, password_hash, created_at)
+INSERT INTO users (id, email, google_sub, created_at)
 VALUES (?, ?, ?, ?)
 `
 
 type CreateUserParams struct {
-	ID           string `db:"id" json:"id"`
-	Email        string `db:"email" json:"email"`
-	PasswordHash string `db:"password_hash" json:"password_hash"`
-	CreatedAt    int64  `db:"created_at" json:"created_at"`
+	ID        string         `db:"id" json:"id"`
+	Email     string         `db:"email" json:"email"`
+	GoogleSub sql.NullString `db:"google_sub" json:"google_sub"`
+	CreatedAt int64          `db:"created_at" json:"created_at"`
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) error {
 	_, err := q.db.ExecContext(ctx, createUser,
 		arg.ID,
 		arg.Email,
-		arg.PasswordHash,
+		arg.GoogleSub,
 		arg.CreatedAt,
 	)
 	return err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, created_at
+SELECT id, email, created_at, google_sub
 FROM users
 WHERE email = ?
 `
@@ -43,8 +44,45 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
-		&i.PasswordHash,
 		&i.CreatedAt,
+		&i.GoogleSub,
 	)
 	return i, err
+}
+
+const getUserByGoogleSub = `-- name: GetUserByGoogleSub :one
+SELECT id, email, created_at, google_sub
+FROM users
+WHERE google_sub = ?
+`
+
+func (q *Queries) GetUserByGoogleSub(ctx context.Context, googleSub sql.NullString) (User, error) {
+	row := q.db.QueryRowContext(ctx, getUserByGoogleSub, googleSub)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.CreatedAt,
+		&i.GoogleSub,
+	)
+	return i, err
+}
+
+const linkGoogleSub = `-- name: LinkGoogleSub :execrows
+UPDATE users
+SET google_sub = ?
+WHERE id = ? AND google_sub IS NULL
+`
+
+type LinkGoogleSubParams struct {
+	GoogleSub sql.NullString `db:"google_sub" json:"google_sub"`
+	ID        string         `db:"id" json:"id"`
+}
+
+func (q *Queries) LinkGoogleSub(ctx context.Context, arg LinkGoogleSubParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, linkGoogleSub, arg.GoogleSub, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

@@ -45,7 +45,22 @@ func main() {
 
 	// ── Repositories & Services ───────────────────────────────────────────────
 	authSvc := auth.NewService(sqlitedb.NewUserRepository(db))
-	authHandler := api.NewAuthHandler(authSvc, cfg.AllowSignup, cfg.IsDevelopment())
+	// Google is the only way to sign in, so outside development it must be
+	// configured: without it the server refuses to start, and a deploy
+	// missing the secrets fails its health check instead of going live with
+	// nobody able to log in.
+	var google api.GoogleOAuth
+	switch {
+	case cfg.GoogleConfigured():
+		google = auth.NewGoogle(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.PublicURL)
+		slog.Info("google sign-in", "callback", cfg.PublicURL+auth.GoogleCallbackPath)
+	case cfg.IsDevelopment():
+		slog.Warn("google sign-in is off: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are unset")
+	default:
+		slog.Error("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are required outside development")
+		os.Exit(1)
+	}
+	authHandler := api.NewAuthHandler(authSvc, google, cfg.AllowSignup, cfg.IsDevelopment())
 
 	tcgdexClient := tcgdex.New()
 	cardSvc := card.NewService(tcgdexClient)
