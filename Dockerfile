@@ -3,6 +3,9 @@ FROM node:22-alpine AS frontend
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json* ./
 RUN npm ci
+# web/src/game/catalog/samples.test.ts imports the sample decks from outside
+# web/, and `npm run build` type-checks tests too.
+COPY internal/sampledecks/decks.json /app/internal/sampledecks/decks.json
 COPY web/ ./
 RUN npm run build
 
