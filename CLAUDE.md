@@ -29,6 +29,7 @@ make build            # Production build (frontend compiled into binary, version
 make deploy-check     # Go tests + lint + frontend tests + build + browser tests + clean tree: ready to push to main
 make deploy-status    # fly status
 make deploy-logs      # fly logs
+make wipe-prod-users  # Delete every account (and its decks) on Fly; asks yes/no first
 ```
 
 ## Architecture
@@ -85,6 +86,7 @@ cmd/server/main.go
 
 ```
 cmd/server/main.go                   # Entry point, wiring, session cleanup ticker
+cmd/server/wipe.go                   # `poketools wipe-users` (make wipe-prod-users)
 
 internal/
   api/                               # HTTP handlers (thin)
@@ -231,6 +233,8 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 App `poketools-k5-rwq`, region `lax`, volume `poketools_data` at `/data`, scale-to-zero.
 
 **There is exactly one path to production: push to main.** `ci.yml` runs vet, staticcheck, ESLint, build, race tests, the frontend tests, the frontend build and the browser tests; `fly-deploy.yml` triggers on CI's `workflow_run`, deploys only if CI succeeded, checks out exactly the tested SHA, and passes it as `VERSION`. Deliberately no `make deploy`. Run `make deploy-check` before pushing.
+
+`make wipe-prod-users` is the one target that changes production data: after an exact `yes`, it wakes the machine and runs `poketools wipe-users` (`cmd/server/wipe.go`) over `fly ssh console`, deleting every user and, by cascade, every session, deck, entry and cover. The subcommand opens the database through `repository.Open` so foreign keys (and the cascade) are on. Never add it to `.claude/settings.json`.
 
 ## Matchup Simulator
 

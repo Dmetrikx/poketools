@@ -28,6 +28,17 @@ func main() {
 	slog.SetDefault(logger)
 
 	cfg := config.Load()
+
+	// `poketools wipe-users` deletes every account and exits (see wipe.go).
+	// It runs before the Google check, which would refuse in production.
+	if len(os.Args) > 1 && os.Args[1] == "wipe-users" {
+		if err := runWipeUsers(cfg.DatabasePath); err != nil {
+			slog.Error("wipe users", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	slog.Info("starting poketools", "version", version.String(), "env", cfg.Env)
 
 	// ── Database ─────────────────────────────────────────────────────────────

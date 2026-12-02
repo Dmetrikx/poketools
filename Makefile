@@ -6,7 +6,7 @@ STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.7.0
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
 .PHONY: dev dev-backend dev-frontend build build-backend build-frontend sqlc catalog samples test test-v \
-	test-frontend lint lint-go check e2e shot deploy-check deploy-status deploy-logs kill-stale clean help
+	test-frontend lint lint-go check e2e shot deploy-check deploy-status deploy-logs wipe-prod-users kill-stale clean help
 
 # ── Development ────────────────────────────────────────────────────────────────
 
@@ -136,6 +136,21 @@ deploy-status: ## Show the deployed app's status
 
 deploy-logs: ## Tail production logs
 	fly logs
+
+# The one target that changes production data: deletes every account on the
+# Fly deploy, and with it (ON DELETE CASCADE) every session, deck, entry and
+# cover. Only an exact "yes" goes ahead; anything else, or no terminal to
+# answer from, aborts. The wipe runs inside the binary (`poketools
+# wipe-users`, cmd/server/wipe.go), since the image has no sqlite3. The
+# machine scales to zero and `fly ssh console` needs it running, so a health
+# check wakes it first.
+FLY_APP := poketools-k5-rwq
+wipe-prod-users: ## Delete EVERY account (and its decks) on the Fly deploy, after a yes/no prompt
+	@printf "Delete every user, deck and session on $(FLY_APP)? [yes/no] "; \
+		read ans || ans=; \
+		[ "$$ans" = "yes" ] || { echo "Aborted."; exit 1; }
+	@curl -fsS -o /dev/null https://$(FLY_APP).fly.dev/health
+	fly ssh console -a $(FLY_APP) -C "/app/poketools wipe-users"
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
 

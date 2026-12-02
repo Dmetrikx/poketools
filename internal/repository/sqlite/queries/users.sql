@@ -16,3 +16,6 @@ WHERE google_sub = ?;
 UPDATE users
 SET google_sub = ?
 WHERE id = ? AND google_sub IS NULL;
+
+-- name: DeleteAllUsers :execrows
+DELETE FROM users;
