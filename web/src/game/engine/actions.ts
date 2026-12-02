@@ -4,8 +4,8 @@ import type { AbilityImpl, X } from './impl'
 import { applyJudge } from './judge'
 import { abilityImpl, abilityOff, allowed, each, implOf } from './modifiers'
 import {
-  benchLimit, canPlayCard, canRetreatNow, cardOf, clearConditions, energyAmount, inPlay,
-  isBasicPokemon, isFirstTurn, leftActive, log, nameOf, newSlot, other, ownerOf, retreatCost, slotName,
+  benchLimit, canPlayCard, canRetreatNow, cardOf, clearConditions, clearStadium, energyAmount, inPlay,
+  isBasicPokemon, isFirstTurn, leftActive, legendaryPartner, log, nameOf, newSlot, other, ownerOf, retreatCost, slotName,
   switchActive, takeFromZone, thisTurn, topCard, usableAttacks,
 } from './rules'
 import { cutBenches, endGame, endTurn, isOver, resolveKnockOuts, setup } from './turn'
@@ -61,7 +61,9 @@ export function legalActions(ctx: Ctx): Action[] {
       }
     } else if (c.subtype === 'Stadium') {
       const current = s.stadium === null ? null : nameOf(ctx, s.stadium)
-      if (!pl.flags.stadiumPlayed && current !== c.name) out.push({ type: 'playTrainer', card: uid })
+      // A Legendary Stadium half is played only together with its other half.
+      const whole = !c.legendary || legendaryPartner(ctx, pl.hand, uid) !== undefined
+      if (!pl.flags.stadiumPlayed && current !== c.name && whole) out.push({ type: 'playTrainer', card: uid })
     } else if (canPlayEffectTrainer(ctx, p, uid)) {
       out.push({ type: 'playTrainer', card: uid })
     }
@@ -320,11 +322,21 @@ function* playTrainer(ctx: Ctx, p: PlayerId, uid: number, target?: number): Proc
 
   if (c.subtype === 'Stadium') {
     const old = s.stadium
-    s.stadium = uid
+    const oldCards = clearStadium(s)
+    if (c.legendary) {
+      // Both halves come from the hand at once and are one Stadium; the left half is its source.
+      const partner = legendaryPartner(ctx, pl.hand, uid)!
+      takeFromZone(pl.hand, partner)
+      const [left, right] = c.legendary === 'left' ? [uid, partner] : [partner, uid]
+      s.stadium = left
+      s.stadiumHalf = right
+    } else {
+      s.stadium = uid
+    }
     pl.flags.stadiumPlayed = true
     log(ctx, p, `Plays ${c.name}.`)
     if (old !== null) {
-      s.players[ownerOf(ctx, old)].discard.push(old)
+      for (const card of oldCards) s.players[ownerOf(ctx, card)].discard.push(card)
       yield* leaveHandlers(ctx, old)
     }
     return false

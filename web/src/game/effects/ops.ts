@@ -11,7 +11,7 @@ import { allowed, each } from '../engine/modifiers'
 import { ask } from '../engine/prompt'
 import { coin, shuffleInPlace } from '../engine/rng'
 import {
-  canHeal, canMoveCounters, cardOf, discardSlot, draw as drawCards, energyAmount, forgetSlot, inPlay, log, maxHp, nameOf, newSlot,
+  canHeal, canMoveCounters, cardOf, clearStadium, discardSlot, draw as drawCards, energyAmount, forgetSlot, inPlay, log, maxHp, nameOf, newSlot,
   other, ownerOf, shuffleDeck, slotCards, slotName, switchActive, benchLimit,
 } from '../engine/rules'
 import { cutBenches, promote } from '../engine/turn'
@@ -87,7 +87,11 @@ export function takeCard(x: X, uid: number): void {
   const s = x.s
   const i = s.resolving.indexOf(uid)
   if (i >= 0) { s.resolving.splice(i, 1); return }
-  if (s.stadium === uid) { s.stadium = null; return }
+  if (s.stadium === uid || s.stadiumHalf === uid) {
+    // A Legendary Stadium's other half can't stay in play alone.
+    for (const card of clearStadium(s)) if (card !== uid) s.players[ownerOf(x, card)].discard.push(card)
+    return
+  }
   for (const pl of s.players) {
     for (const zone of [pl.deck, pl.hand, pl.discard, pl.prizes]) {
       const j = zone.indexOf(uid)
@@ -450,8 +454,7 @@ export function discardPokemon(x: X, slot: Slot): void {
 export function* discardStadium(x: X): Proc {
   const uid = x.s.stadium
   if (uid === null) return
-  x.s.stadium = null
-  x.s.players[ownerOf(x, uid)].discard.push(uid)
+  for (const card of clearStadium(x.s)) x.s.players[ownerOf(x, card)].discard.push(card)
   log(x, x.me, `Discards ${nameOf(x, uid)}.`)
   yield* leaveHandlers(x, uid)
 }

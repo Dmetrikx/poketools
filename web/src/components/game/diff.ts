@@ -29,7 +29,7 @@ export function locate(s: GameState): Map<number, Place> {
     if (pl.active) put(pl.active, 'active')
     for (const b of pl.bench) put(b, 'bench')
   }
-  if (s.stadium !== null) out.set(s.stadium, { zone: 'stadium', player: s.cards[s.stadium].owner })
+  for (const uid of [s.stadium, s.stadiumHalf]) if (uid !== null) out.set(uid, { zone: 'stadium', player: s.cards[uid].owner })
   for (const uid of s.resolving) out.set(uid, { zone: 'resolving', player: s.cards[uid].owner })
   return out
 }

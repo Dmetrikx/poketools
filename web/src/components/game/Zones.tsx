@@ -57,16 +57,17 @@ export function DiscardPile({ player, onOpen }: PileProps) {
   )
 }
 
-/** The Stadium in play, tinted by its owner, or an empty outline. */
+/** The Stadium in play, tinted by its owner, or an empty outline. A Legendary Stadium shows both halves side by side. */
 export function StadiumSlot() {
   const v = useView()
   const hit = useBoard().zone('stadium')
   const uid = v.state.stadium
+  const half = v.state.stadiumHalf
   const owner = uid === null ? null : v.state.cards[uid].owner
   const click = hit.onClick
   return (
     <div
-      className={`${styles.stadium} ${owner === null ? '' : owner === v.viewer ? styles.mine : styles.theirs} ${markClasses(hit, marks)}`}
+      className={`${styles.stadium} ${half !== null ? styles.pair : ''} ${owner === null ? '' : owner === v.viewer ? styles.mine : styles.theirs} ${markClasses(hit, marks)}`}
       data-drop="stadium"
       data-zone="stadium"
       onClick={click ? e => { e.stopPropagation(); click(e.currentTarget) } : undefined}
@@ -76,7 +77,10 @@ export function StadiumSlot() {
       aria-label={uid === null ? 'No Stadium' : `Stadium: ${v.card(uid).name}, ${v.names[owner!]}'s`}
     >
       {uid !== null
-        ? <Card uid={uid} className={styles.stadiumCard} />
+        ? <>
+            <Card uid={uid} className={styles.stadiumCard} />
+            {half !== null && <Card uid={half} className={styles.stadiumCard} />}
+          </>
         : <div className={`${styles.stadiumCard} ${styles.outline}`}>Stadium</div>}
     </div>
   )

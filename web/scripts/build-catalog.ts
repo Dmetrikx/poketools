@@ -41,6 +41,24 @@ const PRINTS = join(OUT, 'prints.json')
 /** Fail the build when fewer trainers than this have a second print: print discovery broke. */
 const MIN_REPRINTED_TRAINERS = 0.3
 
+/**
+ * Legendary Stadiums: two cards, left and right half of one picture, played
+ * together from the hand as one Stadium. Each half is its own catalog card.
+ * Name → [left print, right print].
+ */
+const LEGENDARY_STADIUMS: Record<string, [string, string]> = {
+  'Legendary Pyroduct': ['DLR-94', 'DLR-95'],
+}
+
+/** The half a Legendary Stadium print is, if it is one. */
+function legendaryHalf(name: string, print: string): 'left' | 'right' | undefined {
+  const halves = LEGENDARY_STADIUMS[name]
+  if (!halves) return undefined
+  const i = halves.indexOf(print)
+  if (i < 0) throw new Error(`${name} ${print}: not a known half (LEGENDARY_STADIUMS)`)
+  return i === 0 ? 'left' : 'right'
+}
+
 const args = new Set(process.argv.slice(2))
 const REFRESH = args.has('--refresh')
 const ACCEPT = args.has('--accept')
@@ -91,17 +109,20 @@ interface PoolCard {
 }
 
 /**
- * First pass: Pokémon by Limitless id, the rest by name. Pokémon groups are
- * merged again by their prints once the card pages are in (mergeByPrints).
+ * First pass: Pokémon by Limitless id, Legendary Stadium halves by print, the
+ * rest by name. Pokémon groups are merged again by their prints once the card
+ * pages are in (mergeByPrints).
  */
 function buildPool(lists: List[]): PoolCard[] {
   const pool = new Map<string, PoolCard>()
   for (const [i, list] of lists.entries()) {
     for (const c of list.cards) {
-      const key = c.kind === 'pokemon' ? `p:${c.limitlessId}` : `${c.kind[0]}:${c.name}`
+      const print = pk(c.set, c.number)
+      const key = c.kind === 'pokemon' ? `p:${c.limitlessId}`
+        : legendaryHalf(c.name, print) ? `${c.kind[0]}:${c.name}:${print}`
+        : `${c.kind[0]}:${c.name}`
       let p = pool.get(key)
       if (!p) pool.set(key, p = { key, kind: c.kind, name: c.name, printsSeen: new Map(), inLists: new Set() })
-      const print = pk(c.set, c.number)
       p.printsSeen.set(print, (p.printsSeen.get(print) ?? 0) + c.count)
       p.inLists.add(i)
     }
@@ -403,9 +424,12 @@ function merge(p: PoolCard, id: string, allPrints: string[], td: TcgdexCard | nu
       mismatches.push({ id, name: p.name, field: 'missing', tcgdex: '(not on TCGdex)', limitless: 'used Limitless text' })
     }
     if (tagged(tags.ace) || td?.rarity === 'ACE SPEC Rare') cardTags.push('ACE SPEC')
+    const half = legendaryHalf(p.name, id)
+    if (!half && subtype === 'Stadium' && p.name.startsWith('Legendary ')) throw new Error(`${p.name} (${id}): add its halves to LEGENDARY_STADIUMS`)
     return {
       id, name: p.name, kind: 'trainer', subtype,
       text: clean(td?.effect) || lc.text,
+      ...(half ? { legendary: half, rules: [`You must play both halves of ${p.name} at the same time from your hand in order to play them as a single Stadium.`] } : {}),
       tags: cardTags,
       regulationMark: td?.regulationMark ?? lc.regulationMark,
       ...(td ? { tcgdexId: td.id } : {}),
@@ -433,7 +457,7 @@ interface Merged extends PoolCard {
   prints: Set<string>
 }
 
-/** Pokémon groups that share a print are one card (one text); trainers and energy are already one per name. */
+/** Pokémon groups that share a print are one card (one text); trainers and energy are already one per name (or half). */
 function mergeByPrints(groups: PoolCard[], printsOf: Map<PoolCard, Set<string>>): Merged[] {
   const parent = groups.map((_, i) => i)
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])))
@@ -515,7 +539,9 @@ async function main() {
   const printsOf = new Map<PoolCard, Set<string>>()
   for (const [i, g] of groups.entries()) {
     const lc = await page(mainPrint(g))
-    printsOf.set(g, new Set([...lc.prints, ...g.printsSeen.keys()]))
+    // A Legendary Stadium half shares its text with the other half, not its card.
+    const half = g.kind === 'trainer' && legendaryHalf(g.name, mainPrint(g))
+    printsOf.set(g, new Set(half ? g.printsSeen.keys() : [...lc.prints, ...g.printsSeen.keys()]))
     if ((i + 1) % 50 === 0) console.log(`  pages ${i + 1}/${groups.length}`)
   }
   const pool = mergeByPrints(groups, printsOf)
@@ -536,7 +562,8 @@ async function main() {
     if (lc.name !== p.name) mismatches.push({ id, name: p.name, field: 'name', tcgdex: p.name, limitless: lc.name })
     const basic = p.kind === 'energy' && lc.typeLine[1] === 'Basic Energy'
     const td = basic ? null : await fetchTcgdex(id)
-    const card = merge(p, id, [...p.prints, ...lc.prints], td, lc, tags, mismatches)
+    const half = p.kind === 'trainer' && legendaryHalf(p.name, id)
+    const card = merge(p, id, half ? [...p.prints] : [...p.prints, ...lc.prints], td, lc, tags, mismatches)
 
     let image: string | undefined
     if (basic) {
@@ -583,7 +610,8 @@ async function main() {
     if (c.tcgdexId) alias(c.tcgdexId, c.id, ownImage.get(c.id))
   }
   const names: Record<string, string> = {}
-  for (const c of cards) if (c.kind !== 'pokemon') names[normalizeName(c.name)] = c.id
+  // The first card of a name: a Legendary Stadium's left half.
+  for (const c of cards) if (c.kind !== 'pokemon') names[normalizeName(c.name)] ??= c.id
   const images: Record<string, string> = {}
   for (const c of cards) if (c.image) images[c.id] = codec.encode(c.image)
   const sorted = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))

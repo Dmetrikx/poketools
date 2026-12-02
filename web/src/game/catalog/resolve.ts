@@ -52,7 +52,8 @@ export function createCatalog(cards: CatalogCard[], aliases: Aliases): Catalog {
     alias.set(m ? printKey(m[1], m[2]) : key, id)
   }
   const byName = new Map<string, CatalogCard>()
-  for (const c of cards) if (c.kind !== 'pokemon') byName.set(normalizeName(c.name), c)
+  // The first card of a name wins: a Legendary Stadium's left half.
+  for (const c of cards) if (c.kind !== 'pokemon' && !byName.has(normalizeName(c.name))) byName.set(normalizeName(c.name), c)
   return { cards: byId, aliases: alias, byName }
 }
 

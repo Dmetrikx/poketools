@@ -56,8 +56,10 @@ export interface CatalogCard {
   tags: string[]
   regulationMark?: string
   tcgdexId?: string
-  /** Every `SET-number` print with this card's text. */
+  /** Every `SET-number` print with this card's text (a Legendary Stadium half: its own prints only). */
   prints: string[]
+  /** Legendary Stadium: which half of the pair this card is. Both halves are played together as one Stadium. */
+  legendary?: 'left' | 'right'
   /** Number of lists that played the card, across every catalog tournament. */
   lists: number
   /**

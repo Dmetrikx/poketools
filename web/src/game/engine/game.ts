@@ -8,7 +8,7 @@ import type { Action, Answer, Ctx, Db, GameState, PlayerId, PlayerState, Prompt 
  * another version are dropped: one might replay without an error and still
  * end up in a different state.
  */
-export const RULES_VERSION = 2
+export const RULES_VERSION = 3
 
 /**
  * One player input and the answers to every prompt it raised. A game is a
@@ -36,7 +36,7 @@ function emptyPlayer(): PlayerState {
 /** The state before setup: decks in list order, uids 0..n-1 for player 0, then player 1. */
 export function initialState(record: Pick<GameRecord, 'seed' | 'decks'>): GameState {
   const s: GameState = {
-    cards: [], players: [emptyPlayer(), emptyPlayer()], stadium: null,
+    cards: [], players: [emptyPlayer(), emptyPlayer()], stadium: null, stadiumHalf: null,
     turn: 0, turnPlayer: 0, firstPlayer: 0, phase: 'setup', winner: null,
     rng: record.seed >>> 0, coins: [], pendingPrompt: null, log: [],
     markers: [], nextMarkerId: 1, history: [], resolving: [], usedOnce: [],

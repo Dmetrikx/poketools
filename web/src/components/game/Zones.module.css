@@ -87,6 +87,9 @@
 }
 
 .stadiumCard { --cw: calc(var(--card-w) * 0.9); }
+/* A Legendary Stadium: its two halves butt together into one picture. */
+.pair { display: flex; }
+.pair .stadiumCard { --cw: calc(var(--card-w) * 0.7); }
 .mine { background: rgba(59, 130, 246, 0.35); box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.6); }
 .theirs { background: rgba(239, 68, 68, 0.3); box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.6); }
 

@@ -97,7 +97,10 @@ export type Phase = 'setup' | 'main' | 'over'
 export interface GameState {
   cards: CardRef[]
   players: [PlayerState, PlayerState]
+  /** The Stadium in play; for a Legendary Stadium, its left half (the effect source). */
   stadium: number | null
+  /** The right half of a Legendary Stadium in play, else null. It moves with `stadium`. */
+  stadiumHalf: number | null
   /** 0 during setup, then 1, 2, … (the first player takes the odd turns). */
   turn: number
   turnPlayer: PlayerId

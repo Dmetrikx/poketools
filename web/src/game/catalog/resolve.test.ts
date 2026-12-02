@@ -72,6 +72,12 @@ describe('resolveEntry', () => {
     }
   })
 
+  it('resolves each Legendary Stadium half to its own card, and a bare name to the left half', () => {
+    expect(resolveEntry(catalog, entry({ name: 'Legendary Pyroduct', setCode: 'DLR', number: '94' }))).toMatchObject({ id: 'DLR-94', legendary: 'left' })
+    expect(resolveEntry(catalog, entry({ name: 'Legendary Pyroduct', setCode: 'DLR', number: '095' }))).toMatchObject({ id: 'DLR-95', legendary: 'right' })
+    expect(resolveEntry(catalog, entry({ name: 'Legendary Pyroduct' }))?.id).toBe('DLR-94')
+  })
+
   it('matches a print with a zero-padded number', () => {
     const c = cards.find(c => c.kind === 'pokemon')!
     const [set, number] = c.id.split('-')
