@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useDecks } from '@/hooks/useDecks'
 import { useDeckCovers } from '@/hooks/useDeckCovers'
+import { useTitle } from '@/hooks/useTitle'
 import DeckCover from '@/components/deck/DeckCover'
 import ImportDeckModal from '@/components/deck/ImportDeckModal'
 import type { DeckSummary } from '@/types/deck'
@@ -14,6 +15,7 @@ export default function HomePage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [showImport, setShowImport] = useState(false)
+  useTitle('Decks')
 
   // ?import=1 (the navbar's Import link) opens the import modal.
   useEffect(() => {
@@ -41,7 +43,7 @@ export default function HomePage() {
       <div className={styles.header}>
         <div>
           <h1 className={styles.title}>My Decks</h1>
-          <p className={styles.subtitle}>Pick a deck and test draw opening hands.</p>
+          <p className={styles.subtitle}>Import your decks and play them against each other.</p>
         </div>
         <form onSubmit={handleCreate} className={styles.createForm}>
           <input
@@ -51,10 +53,10 @@ export default function HomePage() {
             value={newName}
             onChange={e => setNewName(e.target.value)}
           />
-          <button className={styles.btn} type="submit" disabled={creating || !newName.trim()}>
-            {creating ? 'Creating…' : 'New Deck'}
+          <button className={styles.secondaryBtn} type="submit" disabled={creating || !newName.trim()}>
+            {creating ? 'Creating…' : 'New deck'}
           </button>
-          <button className={styles.btn} type="button" onClick={() => setShowImport(true)}>
+          <button className={styles.secondaryBtn} type="button" onClick={() => setShowImport(true)}>
             Import
           </button>
           <button className={styles.btn} type="button" onClick={() => navigate('/play')}>
@@ -70,7 +72,7 @@ export default function HomePage() {
         <p className={styles.muted}>
           No decks yet.{' '}
           <button className={styles.linkBtn} onClick={() => setShowImport(true)}>Import a decklist</button>
-          {' '}to start test drawing.
+          {' '}to play a matchup.
         </p>
       )}
 
@@ -80,7 +82,6 @@ export default function HomePage() {
             key={deck.id}
             deck={deck}
             onOpen={() => navigate(`/decks/${deck.id}`)}
-            onTestDraw={() => navigate(`/decks/${deck.id}?draw=1`)}
             onPlay={() => navigate(`/play?a=${deck.id}`)}
             onDelete={() => confirm(`Delete "${deck.name}"?`) && deleteDeck(deck.id)}
           />
@@ -100,12 +101,11 @@ export default function HomePage() {
 interface TileProps {
   deck: DeckSummary
   onOpen: () => void
-  onTestDraw: () => void
   onPlay: () => void
   onDelete: () => void
 }
 
-function DeckTile({ deck, onOpen, onTestDraw, onPlay, onDelete }: TileProps) {
+function DeckTile({ deck, onOpen, onPlay, onDelete }: TileProps) {
   const { covers, loading } = useDeckCovers(deck.id, deck.covers)
 
   return (
@@ -118,8 +118,7 @@ function DeckTile({ deck, onOpen, onTestDraw, onPlay, onDelete }: TileProps) {
         </p>
       </div>
       <div className={styles.cardFooter}>
-        <button className={styles.drawBtn} onClick={onTestDraw}>Test draw</button>
-        <button className={styles.editBtn} onClick={onPlay}>Play</button>
+        <button className={styles.playBtn} onClick={onPlay}>Play</button>
         <button className={styles.editBtn} onClick={onOpen}>Edit</button>
         <button className={styles.deleteBtn} onClick={onDelete} aria-label={`Delete ${deck.name}`}>
           Delete

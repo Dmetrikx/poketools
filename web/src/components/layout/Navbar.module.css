@@ -17,10 +17,22 @@
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 700;
   font-size: 1.1rem;
   color: var(--color-primary);
   text-decoration: none;
+}
+
+.brand:hover {
+  text-decoration: none;
+}
+
+.logo {
+  display: block;
+  flex-shrink: 0;
 }
 
 .links {
@@ -71,6 +83,7 @@
   border-radius: var(--radius);
   color: var(--color-text-muted);
   font-size: 0.85rem;
+  white-space: nowrap;
   cursor: pointer;
   transition: color 0.15s, border-color 0.15s;
 }
@@ -90,7 +103,8 @@
     padding: 6px 8px;
   }
 
-  .email {
+  .email,
+  .brandText {
     display: none;
   }
 }

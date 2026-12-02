@@ -1,23 +1,132 @@
-.setup { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+.setup { display: flex; flex-direction: column; gap: 20px; }
 .setup > button { align-self: flex-start; }
-.setupTitle { font-size: 1.5rem; font-weight: 700; }
-.setupDecks { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.setupDeck { display: flex; flex-direction: column; gap: 8px; }
-.setupLabel { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 0.9rem; }
+.title { font-size: 1.5rem; font-weight: 700; margin-bottom: 2px; }
 
-.setupSelect {
-  padding: 8px 10px;
+/* Player 1 · swap · Player 2 */
+.slots {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  max-width: 880px;
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.slotActive {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary);
+}
+
+.slotPick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: 14px;
+  align-items: center;
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.slotPick:focus-visible { outline: 2px solid #fff; outline-offset: 4px; border-radius: 6px; }
+
+.slotLabel {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-bottom: 6px;
+}
+
+.slotActive .slotLabel { color: var(--color-primary); }
+
+.slotEmpty {
+  width: 92px;
+  height: 92px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+  color: var(--color-text-muted);
+  font-size: 1.4rem;
+}
+
+.slotName { font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }
+
+.swap { align-self: center; font-size: 1.1rem; padding: 6px 12px; }
+
+.start { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.startBtn { padding: 10px 28px; font-size: 0.95rem; }
+
+.pickTitle { font-size: 1rem; font-weight: 600; margin-bottom: 12px; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 8px 12px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
 }
 
-.setupBad, .setupOk { font-size: 0.85rem; }
-.setupBad { color: var(--color-danger); }
-.setupBad ul, .setupOk ul { padding-left: 18px; }
-.setupOk summary { cursor: pointer; color: var(--color-text-muted); }
+.choice:hover { border-color: var(--color-text-muted); background: rgba(255, 255, 255, 0.03); }
+.choice:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.chosen { border-color: var(--color-primary); }
+
+.choiceName { font-size: 0.85rem; font-weight: 600; text-align: center; }
+
+.badges { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; z-index: 3; }
+.badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.bad, .ok { font-size: 0.85rem; }
+.bad { color: var(--color-danger); }
+.bad ul, .ok ul { padding-left: 18px; }
+.ok { color: #7bd88f; }
+.ok details, .ok ul { color: var(--color-text); }
+.ok summary { cursor: pointer; color: var(--color-text-muted); }
 
 @media (max-width: 600px) {
-  .setupDecks { grid-template-columns: 1fr; }
+  .slots { gap: 6px; }
+  .slot { padding: 10px 8px; }
+  .slotPick { grid-template-columns: 1fr; justify-items: center; text-align: center; row-gap: 6px; }
+  .slotEmpty { width: 72px; }
+  .slotName { font-size: 0.9rem; }
+  .swap { padding: 6px 8px; }
+  .startBtn { flex: 1; min-height: 44px; }
 }

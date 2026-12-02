@@ -12,7 +12,8 @@ export default function Navbar({ user, onLogout }: Props) {
     <header className={styles.header}>
       <nav className={styles.nav}>
         <Link to="/" className={styles.brand}>
-          Poketools
+          <img src="/favicon.svg" alt="" className={styles.logo} width={24} height={24} />
+          <span className={styles.brandText}>Poketools</span>
         </Link>
         <div className={styles.links}>
           <NavLink
@@ -21,6 +22,12 @@ export default function Navbar({ user, onLogout }: Props) {
             className={({ isActive }) => isActive ? `${styles.link} ${styles.active}` : styles.link}
           >
             Decks
+          </NavLink>
+          <NavLink
+            to="/play"
+            className={({ isActive }) => isActive ? `${styles.link} ${styles.active}` : styles.link}
+          >
+            Play
           </NavLink>
           <Link to="/?import=1" className={styles.link}>
             Import

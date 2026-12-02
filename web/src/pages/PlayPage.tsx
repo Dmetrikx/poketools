@@ -6,6 +6,7 @@ import Table from '@/components/game/Table'
 import setupStyles from '@/components/game/MatchupSetup.module.css'
 import ui from '@/components/game/ui.module.css'
 import { useDeck } from '@/hooks/useDeck'
+import { useTitle } from '@/hooks/useTitle'
 import type { Deck } from '@/types/deck'
 
 /** `?seed=` as the engine takes it: an unsigned 32-bit integer. Anything else is ignored. */
@@ -24,6 +25,7 @@ export default function PlayPage() {
 }
 
 function Loader({ a, b, seed }: { a: string; b: string; seed?: number }) {
+  useTitle('Play a matchup')
   const deckA = useDeck(a)
   const deckB = useDeck(b)
   if (deckA.loading || deckB.loading) return <p className={ui.muted}>Loading decks…</p>
@@ -33,6 +35,7 @@ function Loader({ a, b, seed }: { a: string; b: string; seed?: number }) {
 
 function Ready({ a, b, seed }: { a: Deck; b: Deck; seed?: number }) {
   const navigate = useNavigate()
+  useTitle(`${a.name} vs ${b.name}`)
   const ra = useMemo(() => resolveDeck(a.entries ?? []), [a])
   const rb = useMemo(() => resolveDeck(b.entries ?? []), [b])
   if (ra.unsupported.length || rb.unsupported.length) {
