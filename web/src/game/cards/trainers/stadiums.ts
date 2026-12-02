@@ -2,7 +2,7 @@
 
 import { evolvesInto } from '../helpers'
 import {
-  choosePokemon, defineCard, discardFromHand, discardPokemon, draw, endTheTurn, evolveWith, heal, isFirstTurn,
+  choosePokemon, defineCard, defineCards, discardFromHand, discardPokemon, draw, endTheTurn, evolveWith, heal, isFirstTurn,
   moveCards, chooseCards, placeCounters, searchDeck, searchToBench, searchToHand, sel,
   shuffleDeck, switchOwn, thisTurn, type X,
 } from '../fx'
@@ -95,8 +95,11 @@ defineCard('SSP-177', { trainer: { modifiers: { hp: (_src, ctx, slot) => (is(ctx
 // Jamming Tower: Pokémon Tools attached to each Pokémon (both yours and your opponent's) have no effect.
 defineCard('TWM-153', { trainer: { modifiers: { noTools: () => true } } })
 
-// Legendary Pyroduct: Evolution Pokémon in play (both yours and your opponent's) have no Abilities.
-defineCard('DLR-94', { trainer: { modifiers: { noAbilities: (_src, ctx, slot) => is(ctx, slot, sel.evolutionPokemon) } } })
+// Legendary Pyroduct (left half DLR-94, right half DLR-95): You must play both halves of Legendary
+// Pyroduct at the same time from your hand in order to play them as a single Stadium. Evolution
+// Pokémon in play (both yours and your opponent's) have no Abilities.
+// The engine pairs the halves (CatalogCard.legendary); the left half is the effect's source.
+defineCards(['DLR-94', 'DLR-95'], { trainer: { modifiers: { noAbilities: (_src, ctx, slot) => is(ctx, slot, sel.evolutionPokemon) } } })
 
 // Lumiose City: Once during each player's turn, that player may search their deck for a Basic
 // Pokémon and put it onto their Bench. Then, that player shuffles their deck. If a player searches

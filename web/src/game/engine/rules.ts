@@ -2,7 +2,7 @@ import type { CatalogAttack, CatalogCard, EnergyType } from '../catalog/types'
 import type { WeaknessResistance } from '../catalog/types'
 import { allowed, each, implOf } from './modifiers'
 import { shuffleInPlace } from './rng'
-import type { Ctx, PlayerId, PlayerState, Slot, TurnRecord } from './types'
+import type { Ctx, GameState, PlayerId, PlayerState, Slot, TurnRecord } from './types'
 
 // Queries and small state changes shared by every procedure. The effect
 // package (milestone 4) hooks its modifiers into the queries here, so the
@@ -317,6 +317,29 @@ export function discardFromSlot(ctx: Ctx, slot: Slot, uid: number): void {
   ctx.s.players[ownerOf(ctx, uid)].discard.push(uid)
 }
 
+/** The cards of the Stadium in play: none, one, or a Legendary Stadium's two halves. */
+export function stadiumCards(s: GameState): number[] {
+  return [s.stadium, s.stadiumHalf].filter((uid): uid is number => uid !== null)
+}
+
+/**
+ * The card in `cards` that completes a Legendary Stadium half: same name,
+ * the other half. Undefined for a card that isn't a half.
+ */
+export function legendaryPartner(ctx: Ctx, cards: number[], uid: number): number | undefined {
+  const c = cardOf(ctx, uid)
+  if (!c.legendary) return undefined
+  return cards.find(o => o !== uid && cardOf(ctx, o).name === c.name && cardOf(ctx, o).legendary !== undefined && cardOf(ctx, o).legendary !== c.legendary)
+}
+
+/** Takes the Stadium out of play and returns its cards (both halves of a Legendary Stadium). */
+export function clearStadium(s: GameState): number[] {
+  const out = stadiumCards(s)
+  s.stadium = null
+  s.stadiumHalf = null
+  return out
+}
+
 /** Every uid in every zone, for conservation checks. */
 export function allZoneCards(ctx: Ctx): number[] {
   const out: number[] = []
@@ -324,7 +347,7 @@ export function allZoneCards(ctx: Ctx): number[] {
     out.push(...pl.deck, ...pl.hand, ...pl.discard, ...pl.prizes)
     for (const slot of inPlay(pl)) out.push(...slotCards(slot))
   }
-  if (ctx.s.stadium !== null) out.push(ctx.s.stadium)
+  out.push(...stadiumCards(ctx.s))
   out.push(...ctx.s.resolving)
   return out
 }

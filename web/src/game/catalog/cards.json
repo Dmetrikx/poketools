@@ -14736,15 +14736,37 @@
   "kind": "trainer",
   "subtype": "Stadium",
   "text": "Evolution Pokémon in play (both yours and your opponent's) have no Abilities.",
+  "legendary": "left",
+  "rules": [
+   "You must play both halves of Legendary Pyroduct at the same time from your hand in order to play them as a single Stadium."
+  ],
   "tags": [],
   "regulationMark": "J",
   "tcgdexId": "me06-094",
   "prints": [
-   "DLR-94",
-   "DLR-95"
+   "DLR-94"
   ],
   "lists": 23,
   "image": "https://assets.tcgdex.net/en/me/me06/094"
+ },
+ {
+  "id": "DLR-95",
+  "name": "Legendary Pyroduct",
+  "kind": "trainer",
+  "subtype": "Stadium",
+  "text": "Evolution Pokémon in play (both yours and your opponent's) have no Abilities.",
+  "legendary": "right",
+  "rules": [
+   "You must play both halves of Legendary Pyroduct at the same time from your hand in order to play them as a single Stadium."
+  ],
+  "tags": [],
+  "regulationMark": "J",
+  "tcgdexId": "me06-095",
+  "prints": [
+   "DLR-95"
+  ],
+  "lists": 23,
+  "image": "https://assets.tcgdex.net/en/me/me06/095"
  },
  {
   "id": "ASC-191",

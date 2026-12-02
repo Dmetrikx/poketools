@@ -15,6 +15,7 @@ const ZORUA = 'JTG-97'          // N's, Darkness
 const MURKROW = 'DRI-127'       // Team Rocket's
 const CLEFAIRY = 'JTG-56'       // Lillie's ex
 const ABRA = 'MEG-54', KADABRA = 'MEG-55'
+const PYRO_L = 'DLR-94', PYRO_R = 'DLR-95' // Legendary Pyroduct, left and right half
 const ctx = (s: ReturnType<typeof setup>) => ({ s, db })
 const hand = (s: ReturnType<typeof setup>, p: 0 | 1 = 0) => ids(s, s.players[p].hand)
 
@@ -390,8 +391,63 @@ describe('Stadiums', () => {
     const { abilityOff } = await import('../../engine/modifiers')
     const s = setup({ stadium: 'DRI-180', p0: { active: MEOWTH_EX }, p1: { active: GOLDEEN } })
     expect(abilityOff(ctx(s), s.players[0].active!, 'Last-Ditch Catch')).toBe(true)
-    const p = setup({ stadium: 'DLR-94', p0: { active: { card: DRAKLOAK, under: [DREEPY] } }, p1: { active: GOLDEEN } })
+    const p = setup({ stadium: [PYRO_L, PYRO_R], p0: { active: { card: DRAKLOAK, under: [DREEPY] } }, p1: { active: GOLDEEN } })
     expect(abilityOff(ctx(p), p.players[0].active!, 'Recon Directive')).toBe(true)
+  })
+})
+
+// Legendary Pyroduct: two cards, the left and right half, played together as one Stadium.
+describe('Legendary Stadiums', () => {
+  const discard = (s: ReturnType<typeof setup>, p: 0 | 1 = 0) => ids(s, s.players[p].discard).sort()
+
+  it('a half alone, or two of the same half, can\'t be played', () => {
+    expect(canPlay(setup({ p0: { active: GOLDEEN, hand: [PYRO_L] }, p1: { active: GOLDEEN } }), PYRO_L)).toBe(false)
+    expect(canPlay(setup({ p0: { active: GOLDEEN, hand: [PYRO_R] }, p1: { active: GOLDEEN } }), PYRO_R)).toBe(false)
+    expect(canPlay(setup({ p0: { active: GOLDEEN, hand: [PYRO_L, PYRO_L] }, p1: { active: GOLDEEN } }), PYRO_L)).toBe(false)
+    expect(canPlay(setup({ p0: { active: GOLDEEN, hand: [PYRO_R, PYRO_R] }, p1: { active: GOLDEEN } }), PYRO_R)).toBe(false)
+  })
+
+  it('either half plays both as one Stadium, the left half as its source', () => {
+    for (const first of [PYRO_L, PYRO_R]) {
+      const s = play(setup({ p0: { active: GOLDEEN, hand: [PYRO_L, PYRO_R, PYRO_L, PYRO_R] }, p1: { active: GOLDEEN } }), first)
+      expect(ids(s, [s.stadium!, s.stadiumHalf!])).toEqual([PYRO_L, PYRO_R])
+      expect(hand(s).sort()).toEqual([PYRO_L, PYRO_R])
+      // That was the turn's Stadium.
+      expect(canPlay(s, PYRO_L)).toBe(false)
+    }
+  })
+
+  it('can\'t be played onto itself, and can be replaced by another Stadium, which discards both halves', () => {
+    const s = setup({ stadium: [PYRO_L, PYRO_R], p0: { active: GOLDEEN, hand: [PYRO_L, PYRO_R, 'MEG-127'] }, p1: { active: GOLDEEN } })
+    expect(canPlay(s, PYRO_L)).toBe(false)
+    const after = play(s, 'MEG-127')
+    expect(ids(after, [after.stadium!])).toEqual(['MEG-127'])
+    expect(after.stadiumHalf).toBeNull()
+    expect(discard(after)).toEqual([PYRO_L, PYRO_R])
+  })
+
+  it('replaces another Stadium', () => {
+    const s = play(setup({ stadium: 'MEG-127', p0: { active: GOLDEEN, hand: [PYRO_R, PYRO_L] }, p1: { active: GOLDEEN } }), PYRO_R)
+    expect(ids(s, [s.stadium!, s.stadiumHalf!])).toEqual([PYRO_L, PYRO_R])
+    expect(discard(s)).toEqual(['MEG-127'])
+  })
+
+  it('Blowtorch discards both halves', () => {
+    const s = play(setup({ stadium: [PYRO_L, PYRO_R], p0: { active: GOLDEEN, hand: ['PFL-86', E.R] }, p1: { active: GOLDEEN } }), 'PFL-86')
+    expect([s.stadium, s.stadiumHalf]).toEqual([null, null])
+    expect(discard(s)).toEqual([E.R, 'PFL-86', PYRO_L, PYRO_R].sort())
+  })
+
+  it('a judge move of one half moves both', () => {
+    const s = setup({ stadium: [PYRO_L, PYRO_R], p0: { active: GOLDEEN }, p1: { active: GOLDEEN } })
+    const after = drive(s, { type: 'judge', judge: { op: 'moveCard', uid: s.stadiumHalf!, to: 'hand' } })
+    expect([after.stadium, after.stadiumHalf]).toEqual([null, null])
+    expect(hand(after).sort()).toEqual([PYRO_L, PYRO_R])
+  })
+
+  it('each half is a Stadium card for searches', () => {
+    const s = play(setup({ p0: { active: GOLDEEN, hand: ['DLR-89'], deck: [PYRO_R, E.P, E.P] }, p1: { active: GOLDEEN } }), 'DLR-89')
+    expect(hand(s)).toEqual([PYRO_R])
   })
 })
 

@@ -13,18 +13,18 @@
  "fixtureTournament": "https://limitlesstcg.com/tournaments/574",
  "lists": 3088,
  "fixtureLists": 474,
- "total": 478,
+ "total": 479,
  "pokemonNames": 270,
  "totals": {
   "pokemon": 303,
   "Supporter": 55,
   "Item": 53,
   "Tool": 20,
-  "Stadium": 23,
+  "Stadium": 24,
   "Basic Energy": 8,
   "Special Energy": 16
  },
- "newCards": 136,
+ "newCards": 1,
  "archetypes": {
   "Dragapult": 109,
   "Basic Box": 54,

@@ -79,7 +79,8 @@ export interface SideSpec {
 export interface ScenarioSpec {
   p0?: SideSpec
   p1?: SideSpec
-  stadium?: string
+  /** A Stadium in play, or a Legendary Stadium's [left, right] halves. */
+  stadium?: string | [string, string]
   turn?: number
   turnPlayer?: PlayerId
   firstPlayer?: PlayerId
@@ -124,7 +125,11 @@ export function scenario(spec: ScenarioSpec): GameState {
     const prizes = side.prizes ?? 6
     pl.prizes = (typeof prizes === 'number' ? Array<string>(prizes).fill(spec.filler) : prizes).map(id => add(owner, id))
   }
-  if (spec.stadium) s.stadium = add(spec.turnPlayer ?? 0, spec.stadium)
+  if (typeof spec.stadium === 'string') s.stadium = add(spec.turnPlayer ?? 0, spec.stadium)
+  else if (spec.stadium) {
+    s.stadium = add(spec.turnPlayer ?? 0, spec.stadium[0])
+    s.stadiumHalf = add(spec.turnPlayer ?? 0, spec.stadium[1])
+  }
   s.phase = 'main'
   s.turn = turn
   s.turnPlayer = spec.turnPlayer ?? 0
