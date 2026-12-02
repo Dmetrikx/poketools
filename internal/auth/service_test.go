@@ -3,11 +3,8 @@ package auth
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
-
-	"golang.org/x/crypto/bcrypt"
 )
 
 type fakeRepo struct {
@@ -23,8 +20,32 @@ func (r *fakeRepo) CreateUser(ctx context.Context, u *User) error {
 	if _, ok := r.users[u.Email]; ok {
 		return ErrEmailTaken
 	}
+	if u.GoogleSub != "" {
+		if _, err := r.GetUserByGoogleSub(ctx, u.GoogleSub); err == nil {
+			return ErrEmailTaken
+		}
+	}
 	r.users[u.Email] = u
 	return nil
+}
+
+func (r *fakeRepo) GetUserByGoogleSub(ctx context.Context, sub string) (*User, error) {
+	for _, u := range r.users {
+		if u.GoogleSub == sub {
+			return u, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (r *fakeRepo) LinkGoogleSub(ctx context.Context, userID, sub string) error {
+	for _, u := range r.users {
+		if u.ID == userID && u.GoogleSub == "" {
+			u.GoogleSub = sub
+			return nil
+		}
+	}
+	return ErrNotFound
 }
 
 func (r *fakeRepo) GetUserByEmail(ctx context.Context, email string) (*User, error) {
@@ -72,23 +93,37 @@ func (r *fakeRepo) DeleteExpiredSessions(ctx context.Context, now time.Time) (in
 func newTestService(now time.Time) (*Service, *fakeRepo) {
 	repo := newFakeRepo()
 	svc := NewService(repo)
-	svc.cost = bcrypt.MinCost
 	svc.now = func() time.Time { return now }
 	return svc, repo
 }
 
 var t0 = time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
 
-func TestSignup_CreatesUserAndSession(t *testing.T) {
+var ashGoogle = GoogleIdentity{Sub: "google-ash", Email: "Ash@Example.com", EmailVerified: true}
+
+// login signs in as id with signups open, failing the test on error.
+func login(t *testing.T, svc *Service, id GoogleIdentity) (*User, string) {
+	t.Helper()
+	u, token, _, err := svc.LoginWithGoogle(context.Background(), id, true)
+	if err != nil {
+		t.Fatalf("LoginWithGoogle(%+v): %v", id, err)
+	}
+	return u, token
+}
+
+func TestLoginWithGoogle_CreatesUserAndSession(t *testing.T) {
 	svc, repo := newTestService(t0)
 	ctx := context.Background()
 
-	u, token, err := svc.Signup(ctx, "  Ash@Example.com ", "pikachu123")
+	u, token, created, err := svc.LoginWithGoogle(ctx, ashGoogle, true)
 	if err != nil {
-		t.Fatalf("Signup: %v", err)
+		t.Fatalf("LoginWithGoogle: %v", err)
 	}
-	if u.Email != "ash@example.com" {
-		t.Errorf("email = %q, want normalized ash@example.com", u.Email)
+	if !created {
+		t.Error("created = false for a new account")
+	}
+	if u.Email != "ash@example.com" || u.GoogleSub != "google-ash" {
+		t.Errorf("user = %+v, want normalized email and the Google sub", u)
 	}
 	if token == "" {
 		t.Fatal("empty token")
@@ -96,73 +131,99 @@ func TestSignup_CreatesUserAndSession(t *testing.T) {
 	if _, ok := repo.sessions[token]; ok {
 		t.Error("raw token stored as session ID; only its hash may be persisted")
 	}
-
 	got, err := svc.Authenticate(ctx, token)
+	if err != nil || got.ID != u.ID {
+		t.Errorf("Authenticate = %+v, %v, want %q", got, err, u.ID)
+	}
+}
+
+func TestLoginWithGoogle_SameGoogleAccount(t *testing.T) {
+	svc, repo := newTestService(t0)
+	first, _ := login(t, svc, ashGoogle)
+
+	// Google lets people change their address; the sub stays.
+	moved := ashGoogle
+	moved.Email = "ketchum@example.com"
+	u, _, created, err := svc.LoginWithGoogle(context.Background(), moved, false)
+	if err != nil || created || u.ID != first.ID {
+		t.Errorf("second login = %+v, created %v, %v; want the first account", u, created, err)
+	}
+	if len(repo.users) != 1 {
+		t.Errorf("%d users, want 1", len(repo.users))
+	}
+}
+
+func TestLoginWithGoogle_LinksExistingAccountByEmail(t *testing.T) {
+	svc, _ := newTestService(t0)
+	ctx := context.Background()
+	// An account from before Google sign-in: no sub.
+	old, err := svc.EnsureUser(ctx, "ash@example.com")
 	if err != nil {
-		t.Fatalf("Authenticate: %v", err)
+		t.Fatalf("EnsureUser: %v", err)
 	}
-	if got.ID != u.ID {
-		t.Errorf("Authenticate returned user %q, want %q", got.ID, u.ID)
+
+	// Signups closed: linking an existing account isn't a signup.
+	u, _, created, err := svc.LoginWithGoogle(ctx, ashGoogle, false)
+	if err != nil || created || u.ID != old.ID {
+		t.Fatalf("LoginWithGoogle = %+v, created %v, %v; want the existing account", u, created, err)
+	}
+	if u.GoogleSub != ashGoogle.Sub {
+		t.Errorf("GoogleSub = %q, want it linked", u.GoogleSub)
+	}
+
+	// Another Google account with the same address can't take it over.
+	other := GoogleIdentity{Sub: "google-impostor", Email: "ash@example.com", EmailVerified: true}
+	if _, _, _, err := svc.LoginWithGoogle(ctx, other, true); !errors.Is(err, ErrEmailTaken) {
+		t.Errorf("other Google account: err = %v, want ErrEmailTaken", err)
 	}
 }
 
-func TestSignup_Validation(t *testing.T) {
-	cases := []struct {
-		name, email, password string
-		want                  error
-	}{
-		{"bad email", "not-an-email", "pikachu123", ErrInvalidEmail},
-		{"display-name email", "Ash <ash@example.com>", "pikachu123", ErrInvalidEmail},
-		{"short password", "ash@example.com", "short", ErrWeakPassword},
-		{"long password", "ash@example.com", strings.Repeat("a", 73), ErrWeakPassword},
+func TestLoginWithGoogle_UnverifiedEmail(t *testing.T) {
+	svc, repo := newTestService(t0)
+	ctx := context.Background()
+	if _, err := svc.EnsureUser(ctx, "ash@example.com"); err != nil {
+		t.Fatalf("EnsureUser: %v", err)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			svc, _ := newTestService(t0)
-			_, _, err := svc.Signup(context.Background(), tc.email, tc.password)
-			if !errors.Is(err, tc.want) {
-				t.Errorf("err = %v, want %v", err, tc.want)
-			}
-		})
+	unverified := ashGoogle
+	unverified.EmailVerified = false
+	if _, _, _, err := svc.LoginWithGoogle(ctx, unverified, true); !errors.Is(err, ErrEmailUnverified) {
+		t.Errorf("existing email: err = %v, want ErrEmailUnverified", err)
+	}
+	unverified.Email = "misty@example.com"
+	if _, _, _, err := svc.LoginWithGoogle(ctx, unverified, true); !errors.Is(err, ErrEmailUnverified) {
+		t.Errorf("new email: err = %v, want ErrEmailUnverified", err)
+	}
+	if len(repo.users) != 1 || repo.users["ash@example.com"].GoogleSub != "" {
+		t.Errorf("users changed: %+v", repo.users)
 	}
 }
 
-func TestSignup_DuplicateEmail(t *testing.T) {
+func TestLoginWithGoogle_SignupClosed(t *testing.T) {
+	svc, repo := newTestService(t0)
+	if _, _, _, err := svc.LoginWithGoogle(context.Background(), ashGoogle, false); !errors.Is(err, ErrSignupClosed) {
+		t.Errorf("err = %v, want ErrSignupClosed", err)
+	}
+	if len(repo.users) != 0 {
+		t.Errorf("%d users created", len(repo.users))
+	}
+}
+
+func TestLoginWithGoogle_Invalid(t *testing.T) {
 	svc, _ := newTestService(t0)
 	ctx := context.Background()
-	if _, _, err := svc.Signup(ctx, "ash@example.com", "pikachu123"); err != nil {
-		t.Fatalf("first Signup: %v", err)
+	if _, _, _, err := svc.LoginWithGoogle(ctx, GoogleIdentity{Email: "ash@example.com", EmailVerified: true}, true); err == nil {
+		t.Error("no sub: want an error")
 	}
-	if _, _, err := svc.Signup(ctx, "ASH@example.com", "other-pass"); !errors.Is(err, ErrEmailTaken) {
-		t.Errorf("err = %v, want ErrEmailTaken", err)
-	}
-}
-
-func TestLogin(t *testing.T) {
-	svc, _ := newTestService(t0)
-	ctx := context.Background()
-	if _, _, err := svc.Signup(ctx, "ash@example.com", "pikachu123"); err != nil {
-		t.Fatalf("Signup: %v", err)
-	}
-
-	if _, token, err := svc.Login(ctx, "Ash@Example.com", "pikachu123"); err != nil || token == "" {
-		t.Errorf("valid login: token=%q err=%v", token, err)
-	}
-	if _, _, err := svc.Login(ctx, "ash@example.com", "wrong-pass"); !errors.Is(err, ErrInvalidCredentials) {
-		t.Errorf("wrong password: err = %v, want ErrInvalidCredentials", err)
-	}
-	if _, _, err := svc.Login(ctx, "misty@example.com", "pikachu123"); !errors.Is(err, ErrInvalidCredentials) {
-		t.Errorf("unknown email: err = %v, want ErrInvalidCredentials", err)
+	bad := GoogleIdentity{Sub: "google-x", Email: "not-an-email", EmailVerified: true}
+	if _, _, _, err := svc.LoginWithGoogle(ctx, bad, true); !errors.Is(err, ErrInvalidEmail) {
+		t.Errorf("bad email: err = %v, want ErrInvalidEmail", err)
 	}
 }
 
 func TestAuthenticate_ExpiredSession(t *testing.T) {
 	svc, _ := newTestService(t0)
 	ctx := context.Background()
-	_, token, err := svc.Signup(ctx, "ash@example.com", "pikachu123")
-	if err != nil {
-		t.Fatalf("Signup: %v", err)
-	}
+	_, token := login(t, svc, ashGoogle)
 
 	svc.now = func() time.Time { return t0.Add(SessionTTL) }
 	if _, err := svc.Authenticate(ctx, token); !errors.Is(err, ErrNotFound) {
@@ -173,10 +234,7 @@ func TestAuthenticate_ExpiredSession(t *testing.T) {
 func TestLogout_RevokesSession(t *testing.T) {
 	svc, _ := newTestService(t0)
 	ctx := context.Background()
-	_, token, err := svc.Signup(ctx, "ash@example.com", "pikachu123")
-	if err != nil {
-		t.Fatalf("Signup: %v", err)
-	}
+	_, token := login(t, svc, ashGoogle)
 	if err := svc.Logout(ctx, token); err != nil {
 		t.Fatalf("Logout: %v", err)
 	}
@@ -188,9 +246,7 @@ func TestLogout_RevokesSession(t *testing.T) {
 func TestDeleteExpiredSessions(t *testing.T) {
 	svc, repo := newTestService(t0)
 	ctx := context.Background()
-	if _, _, err := svc.Signup(ctx, "ash@example.com", "pikachu123"); err != nil {
-		t.Fatalf("Signup: %v", err)
-	}
+	login(t, svc, ashGoogle)
 
 	if n, _ := svc.DeleteExpiredSessions(ctx); n != 0 {
 		t.Errorf("deleted %d live sessions", n)
@@ -226,10 +282,8 @@ func TestEnsureUser(t *testing.T) {
 	if len(repo.users) != 1 {
 		t.Errorf("%d users, want 1", len(repo.users))
 	}
-	for _, pw := range []string{"", "pikachu123"} {
-		if _, _, err := svc.Login(ctx, u.Email, pw); !errors.Is(err, ErrInvalidCredentials) {
-			t.Errorf("login with %q: err = %v, want ErrInvalidCredentials", pw, err)
-		}
+	if u.GoogleSub != "" {
+		t.Errorf("dev user has Google sub %q", u.GoogleSub)
 	}
 
 	token, err := svc.StartSession(ctx, u.ID)
@@ -248,14 +302,11 @@ func TestEnsureUser(t *testing.T) {
 func TestEnsureUser_KeepsExistingAccount(t *testing.T) {
 	svc, _ := newTestService(t0)
 	ctx := context.Background()
-	ash, _, err := svc.Signup(ctx, "ash@example.com", "pikachu123")
-	if err != nil {
-		t.Fatalf("Signup: %v", err)
-	}
+	ash, _ := login(t, svc, ashGoogle)
 	if u, err := svc.EnsureUser(ctx, "ash@example.com"); err != nil || u.ID != ash.ID {
 		t.Errorf("EnsureUser = %+v, %v, want the existing account", u, err)
 	}
-	if _, _, err := svc.Login(ctx, "ash@example.com", "pikachu123"); err != nil {
-		t.Errorf("login after EnsureUser: %v", err)
+	if u, _ := login(t, svc, ashGoogle); u.ID != ash.ID {
+		t.Errorf("login after EnsureUser = %q, want %q", u.ID, ash.ID)
 	}
 }

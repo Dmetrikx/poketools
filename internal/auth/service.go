@@ -10,18 +10,21 @@ import (
 	"fmt"
 	"net/mail"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // Repository is the persistence interface the service depends on.
 type Repository interface {
-	// CreateUser returns ErrEmailTaken if the email is already registered.
+	// CreateUser returns ErrEmailTaken if the email (or Google account) is
+	// already registered.
 	CreateUser(ctx context.Context, u *User) error
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
+	GetUserByGoogleSub(ctx context.Context, sub string) (*User, error)
+	// LinkGoogleSub sets the user's Google sub if it has none, and returns
+	// ErrNotFound otherwise.
+	LinkGoogleSub(ctx context.Context, userID, sub string) error
 
 	CreateSession(ctx context.Context, s *Session) error
 	// GetSessionUser returns the owner of a session that expires after now.
@@ -30,90 +33,90 @@ type Repository interface {
 	DeleteExpiredSessions(ctx context.Context, now time.Time) (int64, error)
 }
 
-// Service handles signup, login and the session lifecycle.
+// Service handles Google sign-in and the session lifecycle.
 type Service struct {
 	repo Repository
 	now  func() time.Time
-	cost int
-
-	dummyOnce sync.Once
-	dummyHash []byte
 }
 
 func NewService(repo Repository) *Service {
 	return &Service{
 		repo: repo,
 		now:  func() time.Time { return time.Now().UTC() },
-		cost: bcrypt.DefaultCost,
 	}
 }
 
-// Signup registers a new user and logs them in, returning the raw session
-// token.
-func (s *Service) Signup(ctx context.Context, email, password string) (*User, string, error) {
-	email, err := normalizeEmail(email)
-	if err != nil {
-		return nil, "", err
+// LoginWithGoogle logs in whoever Google says signed in, and returns the raw
+// session token (only its hash is persisted). The account is, in order:
+//   - the one already linked to their Google account;
+//   - the unlinked one with their verified email, which it links: accounts
+//     from before Google sign-in carry over this way;
+//   - a new one, if allowSignup (created reports this).
+func (s *Service) LoginWithGoogle(ctx context.Context, id GoogleIdentity, allowSignup bool) (u *User, token string, created bool, err error) {
+	if id.Sub == "" {
+		return nil, "", false, errors.New("google identity has no sub")
 	}
-	if len(password) < minPasswordLen || len(password) > maxPasswordLen {
-		return nil, "", ErrWeakPassword
+	u, err = s.repo.GetUserByGoogleSub(ctx, id.Sub)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, "", false, fmt.Errorf("get user by google sub: %w", err)
 	}
-
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), s.cost)
-	if err != nil {
-		return nil, "", fmt.Errorf("hash password: %w", err)
-	}
-	u := &User{
-		ID:           uuid.NewString(),
-		Email:        email,
-		PasswordHash: string(hash),
-		CreatedAt:    s.now(),
-	}
-	if err := s.repo.CreateUser(ctx, u); err != nil {
-		if errors.Is(err, ErrEmailTaken) {
-			return nil, "", ErrEmailTaken
+	if u == nil {
+		if u, created, err = s.linkOrCreate(ctx, id, allowSignup); err != nil {
+			return nil, "", false, err
 		}
-		return nil, "", fmt.Errorf("create user: %w", err)
 	}
-
-	token, err := s.createSession(ctx, u.ID)
+	token, err = s.createSession(ctx, u.ID)
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
-	return u, token, nil
+	return u, token, created, nil
 }
 
-// Login verifies credentials and, on success, creates a new session and
-// returns its raw token (the token itself is never persisted — only its hash
-// is).
-func (s *Service) Login(ctx context.Context, email, password string) (*User, string, error) {
-	email, _ = normalizeEmail(email)
+// linkOrCreate finds the account for a Google identity that isn't linked to
+// any yet.
+func (s *Service) linkOrCreate(ctx context.Context, id GoogleIdentity, allowSignup bool) (*User, bool, error) {
+	if !id.EmailVerified {
+		return nil, false, ErrEmailUnverified
+	}
+	email, err := normalizeEmail(id.Email)
+	if err != nil {
+		return nil, false, err
+	}
 
 	u, err := s.repo.GetUserByEmail(ctx, email)
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return nil, "", fmt.Errorf("get user: %w", err)
+	switch {
+	case err == nil:
+		if u.GoogleSub != "" {
+			return nil, false, ErrEmailTaken
+		}
+		if err := s.repo.LinkGoogleSub(ctx, u.ID, id.Sub); errors.Is(err, ErrNotFound) {
+			// Linked by a concurrent sign-in since the lookup.
+			return nil, false, ErrEmailTaken
+		} else if err != nil {
+			return nil, false, fmt.Errorf("link google account: %w", err)
+		}
+		u.GoogleSub = id.Sub
+		return u, false, nil
+	case !errors.Is(err, ErrNotFound):
+		return nil, false, fmt.Errorf("get user: %w", err)
 	}
 
-	// Always run a bcrypt comparison, even for an unknown email, so a wrong
-	// email doesn't return faster than a wrong password.
-	hash := s.dummy()
-	if u != nil {
-		hash = []byte(u.PasswordHash)
+	if !allowSignup {
+		return nil, false, ErrSignupClosed
 	}
-	if cmpErr := bcrypt.CompareHashAndPassword(hash, []byte(password)); u == nil || cmpErr != nil {
-		return nil, "", ErrInvalidCredentials
+	u = &User{ID: uuid.NewString(), Email: email, GoogleSub: id.Sub, CreatedAt: s.now()}
+	if err := s.repo.CreateUser(ctx, u); err != nil {
+		if errors.Is(err, ErrEmailTaken) {
+			return nil, false, ErrEmailTaken
+		}
+		return nil, false, fmt.Errorf("create user: %w", err)
 	}
-
-	token, err := s.createSession(ctx, u.ID)
-	if err != nil {
-		return nil, "", err
-	}
-	return u, token, nil
+	return u, true, nil
 }
 
 // EnsureUser returns the account with the given email, creating it if needed.
-// An account it creates has no password hash, so nobody can log in to it with
-// a password. It backs the development auto-login; see StartSession.
+// An account it creates has no Google account linked. It backs the
+// development auto-login; see StartSession.
 func (s *Service) EnsureUser(ctx context.Context, email string) (*User, error) {
 	email, err := normalizeEmail(email)
 	if err != nil {
@@ -178,15 +181,6 @@ func (s *Service) createSession(ctx context.Context, userID string) (string, err
 		return "", fmt.Errorf("create session: %w", err)
 	}
 	return token, nil
-}
-
-// dummy returns a hash at the service's cost to compare against when the
-// email is unknown, computed once on first use.
-func (s *Service) dummy() []byte {
-	s.dummyOnce.Do(func() {
-		s.dummyHash, _ = bcrypt.GenerateFromPassword([]byte("poketools-dummy-password"), s.cost)
-	})
-	return s.dummyHash
 }
 
 func normalizeEmail(email string) (string, error) {

@@ -25,61 +25,46 @@
   font-size: 0.9rem;
 }
 
-.input {
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  color: var(--color-text);
-  padding: 10px 12px;
-  font-size: 0.95rem;
-}
-
-.input:focus {
-  outline: none;
-  border-color: var(--color-primary);
-}
-
 .error {
   color: var(--color-danger);
   font-size: 0.85rem;
 }
 
-.button {
-  padding: 8px 16px;
-  background: var(--color-primary);
-  border: none;
-  border-radius: var(--radius);
-  color: #fff;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.button:hover:not(:disabled) {
-  background: var(--color-primary-hover);
-}
-
-.button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.switch {
+.note {
   color: var(--color-text-muted);
   font-size: 0.85rem;
-  text-align: center;
 }
 
-.linkButton {
-  background: none;
-  border: none;
-  color: var(--color-primary);
-  font-size: inherit;
-  cursor: pointer;
-  padding: 0;
+/* Google's sign-in button style: white, its logo, dark text. */
+.google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: #fff;
+  border: 1px solid #dadce0;
+  border-radius: var(--radius);
+  color: #1f1f1f;
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-decoration: none;
 }
 
-.linkButton:hover {
-  text-decoration: underline;
+.google:hover {
+  background: #f8f9fa;
+  border-color: #c6c9cc;
+}
+
+.google:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.logo {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 
 @media (max-width: 600px) {

@@ -24,10 +24,10 @@ func NewUserRepository(db *sql.DB) *SQLiteUserRepository {
 
 func (r *SQLiteUserRepository) CreateUser(ctx context.Context, u *auth.User) error {
 	err := r.q.CreateUser(ctx, CreateUserParams{
-		ID:           u.ID,
-		Email:        u.Email,
-		PasswordHash: u.PasswordHash,
-		CreatedAt:    u.CreatedAt.UnixMilli(),
+		ID:        u.ID,
+		Email:     u.Email,
+		GoogleSub: nullString(u.GoogleSub),
+		CreatedAt: u.CreatedAt.UnixMilli(),
 	})
 	var sqliteErr *sqlite.Error
 	if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
@@ -41,18 +41,44 @@ func (r *SQLiteUserRepository) CreateUser(ctx context.Context, u *auth.User) err
 
 func (r *SQLiteUserRepository) GetUserByEmail(ctx context.Context, email string) (*auth.User, error) {
 	row, err := r.q.GetUserByEmail(ctx, email)
+	return toUser(row, err, "get user by email")
+}
+
+func (r *SQLiteUserRepository) GetUserByGoogleSub(ctx context.Context, sub string) (*auth.User, error) {
+	row, err := r.q.GetUserByGoogleSub(ctx, nullString(sub))
+	return toUser(row, err, "get user by google sub")
+}
+
+func (r *SQLiteUserRepository) LinkGoogleSub(ctx context.Context, userID, sub string) error {
+	n, err := r.q.LinkGoogleSub(ctx, LinkGoogleSubParams{GoogleSub: nullString(sub), ID: userID})
+	if err != nil {
+		return fmt.Errorf("link google sub: %w", err)
+	}
+	if n == 0 {
+		return auth.ErrNotFound
+	}
+	return nil
+}
+
+func toUser(row User, err error, op string) (*auth.User, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, auth.ErrNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("get user by email: %w", err)
+		return nil, fmt.Errorf("%s: %w", op, err)
 	}
 	return &auth.User{
-		ID:           row.ID,
-		Email:        row.Email,
-		PasswordHash: row.PasswordHash,
-		CreatedAt:    time.UnixMilli(row.CreatedAt).UTC(),
+		ID:        row.ID,
+		Email:     row.Email,
+		GoogleSub: row.GoogleSub.String,
+		CreatedAt: time.UnixMilli(row.CreatedAt).UTC(),
 	}, nil
+}
+
+// nullString stores "" as NULL, so accounts without a Google sub don't
+// collide in the unique index.
+func nullString(s string) sql.NullString {
+	return sql.NullString{String: s, Valid: s != ""}
 }
 
 func (r *SQLiteUserRepository) CreateSession(ctx context.Context, s *auth.Session) error {

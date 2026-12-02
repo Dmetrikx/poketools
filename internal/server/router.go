@@ -36,8 +36,8 @@ func NewRouter(
 	r.Route("/api", func(r chi.Router) {
 		// Public auth routes
 		r.Route("/auth", func(r chi.Router) {
-			r.Post("/signup", authHandler.Signup)
-			r.Post("/login", authHandler.Login)
+			r.Get("/google/login", authHandler.GoogleLogin)
+			r.Get("/google/callback", authHandler.GoogleCallback)
 			r.Post("/logout", authHandler.Logout)
 			r.Get("/me", authHandler.Me)
 		})
