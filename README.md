@@ -302,7 +302,7 @@ fly auth login
 
 **Push to `main`. That's the only path to production.**
 
-1. `.github/workflows/ci.yml` runs on every PR and push to main: `go vet`, `go build`, `go test -race`, and the frontend type-check + build.
+1. `.github/workflows/ci.yml` runs on every PR and push to main: `go vet`, `go build`, `go test -race`, the frontend type-check + build, and the Docker image build.
 2. `.github/workflows/fly-deploy.yml` runs when CI completes on main. It deploys only if CI succeeded, checks out exactly the commit CI tested, and passes its short SHA as the `VERSION` build arg (logged at startup).
 
 Run `make deploy-check` before pushing. There's deliberately no `make deploy`: two paths that can disagree about what's running is worse than one slow one. The only GitHub secret is `FLY_API_TOKEN`.

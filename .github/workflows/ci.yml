@@ -74,3 +74,12 @@ jobs:
           name: playwright-results
           path: web/test-results
           retention-days: 7
+
+  # The deploy builds this image, so build it here too: a PR that breaks the
+  # Dockerfile build (but not the checkout build) goes red before merge.
+  image:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg VERSION=ci .

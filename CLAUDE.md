@@ -230,7 +230,7 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 
 App `poketools-k5-rwq`, region `lax`, volume `poketools_data` at `/data`, scale-to-zero.
 
-**There is exactly one path to production: push to main.** `ci.yml` runs vet, staticcheck, ESLint, build, race tests, the frontend tests, the frontend build and the browser tests; `fly-deploy.yml` triggers on CI's `workflow_run`, deploys only if CI succeeded, checks out exactly the tested SHA, and passes it as `VERSION`. Deliberately no `make deploy`. Run `make deploy-check` before pushing.
+**There is exactly one path to production: push to main.** `ci.yml` runs vet, staticcheck, ESLint, build, race tests, the frontend tests, the frontend build, the browser tests and the Docker image build; `fly-deploy.yml` triggers on CI's `workflow_run`, deploys only if CI succeeded, checks out exactly the tested SHA, and passes it as `VERSION`. Deliberately no `make deploy`. Run `make deploy-check` before pushing.
 
 ## Matchup Simulator
 
