@@ -1,4 +1,5 @@
 import { createContext, useContext, type PointerEvent } from 'react'
+import type { AbilityMark } from './abilities'
 
 /** How one card or zone should look and respond right now. */
 export interface Marks {
@@ -27,6 +28,8 @@ export interface Hit extends Marks {
   onClick?: (el: HTMLElement) => void
   onPointerDown?: (e: PointerEvent<HTMLElement>) => void
   stepper?: Stepper
+  /** Activated abilities ready to use or used this turn (Pokémon in play). */
+  abilities?: AbilityMark[]
 }
 
 /** What the table tells each piece of the board; built fresh every render. */
