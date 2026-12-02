@@ -6,6 +6,7 @@ import { benchLimit, findSlot, other, slotName } from '@/game/engine/rules'
 import type { Action, PlayerId } from '@/game/engine/types'
 import { deckSignature } from '@/deck/order'
 import type { CardEntry, Deck } from '@/types/deck'
+import { abilityMarks } from './abilities'
 import ActionPopover, { choicePop, sourcePop, type Pop, type Rect } from './ActionPopover'
 import Announcer, { WinScreen } from './Announcer'
 import { BoardContext, useBoard, type Board, type Hit } from './board'
@@ -219,10 +220,16 @@ export default function Table({ a, b, ra, rb, seed }: Props) {
     },
   }
 
+  // Ability marks on every Pokémon; "ready" only while the turn player can act.
+  const slotHit = (id: number): Hit => {
+    const f = findSlot(view.ctx, id)
+    return { ...board.slot(id), abilities: f ? abilityMarks(view.ctx, live ? legal : [], f.slot) : undefined }
+  }
   // Drag-over glow for Pokémon targets (the slot hook above can't see the pointer).
-  const boardWithDrag: Board = drag
-    ? { ...board, slot: id => ({ ...board.slot(id), over: drag.over === `slot:${id}` }) }
-    : board
+  const boardWithDrag: Board = {
+    ...board,
+    slot: drag ? id => ({ ...slotHit(id), over: drag.over === `slot:${id}` }) : slotHit,
+  }
 
   // ── keyboard ───────────────────────────────────────────────────────────
   useEffect(() => {

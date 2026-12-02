@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { actionKey } from '@/game/engine/actions'
 import { attackCost, findSlot, retreatCost, slotName, topCard, usableAttacks } from '@/game/engine/rules'
 import type { Action, EnergyType } from '@/game/engine/types'
+import { usedThisTurn } from './abilities'
 import { actionLabel } from './labels'
 import { dropTargets, popoverActions, slotTargets, type Source } from './targets'
 import type { GameView } from './view'
@@ -148,9 +149,12 @@ export function sourcePop(v: GameView, legal: Action[], src: Source, rect: Rect)
       })
     }
   }
+  const used = usedThisTurn(s)
   for (const ab of topCard(v.ctx, slot).abilities ?? []) {
     const a: Action = { type: 'useAbility', source: slot.id, ability: ab.name }
-    items.push({ key: actionKey(a), label: `Ability: ${ab.name}`, text: ab.text, action: keys.has(actionKey(a)) ? a : undefined })
+    const ok = keys.has(actionKey(a))
+    const spent = !ok && used.some(u => u.slot === slot.id && u.name === ab.name)
+    items.push({ key: actionKey(a), label: `Ability: ${ab.name}`, detail: spent ? 'Used' : undefined, text: ab.text, action: ok ? a : undefined })
   }
   let hint: string | undefined
   if (found.active) {

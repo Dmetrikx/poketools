@@ -27,7 +27,8 @@ export default function PokemonInPlay({ slot, active }: Props) {
   const effects = v.state.markers.filter(m => m.slot === slot.id)
   const conditions = [slot.rotation, slot.poisoned && 'poisoned', slot.burned && 'burned'].filter(Boolean) as string[]
   const name = slotName(v.ctx, slot)
-  const label = `${name}, ${left} of ${hp} HP${slot.energy.length ? `, ${slot.energy.length} Energy` : ''}${conditions.length ? `, ${conditions.map(c => CONDITION[c]).join(', ')}` : ''}`
+  const abilities = hit.abilities ?? []
+  const label = `${name}, ${left} of ${hp} HP${slot.energy.length ? `, ${slot.energy.length} Energy` : ''}${conditions.length ? `, ${conditions.map(c => CONDITION[c]).join(', ')}` : ''}${abilities.map(a => `, ${a.name} ${a.state === 'ready' ? 'ready' : 'used this turn'}`).join('')}`
 
   const click = hit.onClick
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -77,6 +78,20 @@ export default function PokemonInPlay({ slot, active }: Props) {
           {effects.length > 0 && (
             <span className={styles.effect} title={`Effects: ${[...new Set(effects.map(m => m.kind))].join(', ')}`} aria-label="Has effects" />
           )}
+        </div>
+      )}
+
+      {abilities.length > 0 && (
+        <div className={styles.abilities} aria-hidden>
+          {abilities.map(a => (
+            <span
+              key={a.name}
+              className={`${styles.ability} ${a.state === 'ready' ? styles.abilityReady : styles.abilityUsed}`}
+              title={a.state === 'ready' ? `${a.name}: ready` : `${a.name}: used this turn`}
+            >
+              {a.state === 'used' && '✓ '}{a.name}
+            </span>
+          ))}
         </div>
       )}
 
