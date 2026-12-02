@@ -122,6 +122,11 @@ export interface Modifier {
   noTools?(src: Source, ctx: Ctx, slot: Slot): boolean
   /** False forbids playing this card from hand. */
   canPlay?(src: Source, ctx: Ctx, player: PlayerId, uid: number): boolean
+  /**
+   * A Trainer card played from hand: true discards it instead of using it
+   * (Quaking Fist). It still counts as played. May flip coins.
+   */
+  trainerFails?(src: Source, ctx: Ctx, player: PlayerId, uid: number): boolean
   /** False forbids this attack. */
   canAttack?(src: Source, ctx: Ctx, slot: Slot, attack: CatalogAttack): boolean
   canRetreat?(src: Source, ctx: Ctx, slot: Slot): boolean
@@ -196,6 +201,8 @@ export interface TrainerImpl extends Effectful {
   canPlay?: (x: X) => boolean
   /** Item / Supporter effect. */
   play?: (x: X) => Proc
+  /** Other cards from the hand played at once with this one (Transformation Tome's second copy). */
+  playedWith?: (x: X) => number[]
   /** Supporter usable on the first turn of the player going first. */
   firstTurn?: boolean
   /** Stadium: an action each player may take once during their turn. */

@@ -258,3 +258,102 @@ describe('post-LAIC trainers', () => {
     expect(ids(s, s.players[0].bench.map(b => b.id)).sort()).toEqual([WOOLOO, 'JTG-117'].sort())
   })
 })
+
+describe('Stuttgart cards (fewer than 5 lists)', () => {
+  const PIKACHU = 'SSP-57', ABSOL = 'MEG-86', ZACIAN = 'JTG-111'
+  const took = (s: GameState, n: number) => s.log.some(l => l.text.endsWith(`takes ${n} damage.`))
+
+  it("Joltik attaches up to 2 Basic {G} and up to 2 Basic {L} Energy from the deck", () => {
+    const start = setup({ p0: { active: { card: 'SCR-50', energy: [E.W] }, bench: [GOLDEEN], deck: [E.G, E.G, E.G, E.L, E.L, E.L, E.W] }, p1: { active: GOLDEEN } })
+    const s = act(start, 'Jolting Charge')
+    expect(ids(s, s.players[0].active!.energy).sort()).toEqual([E.W, E.G, E.G, E.L, E.L].sort())
+    expect(s.players[0].deck).toHaveLength(start.players[0].deck.length - 4)
+  })
+
+  it('Galvantula does 80 more with {L} Energy, and 50 more to an Active Pokémon with an Ability', () => {
+    const at = (energy: string[], def: string) => act(setup({ p0: { active: { card: 'SFA-2', under: ['SCR-50'], energy } }, p1: { active: def, bench: [GOLDEEN] } }), 'Shocking Web')
+    expect(at([E.G, E.G], GOLDEEN).players[1].active!.damage).toBe(50)
+    expect(at([E.G, E.L], 'TWM-16').players[1].active!.damage).toBe(130)
+    expect(at([E.G, E.L], PIKACHU).players[1].active!.damage).toBe(180)
+  })
+
+  it("Pikachu ex's Resolute Heart keeps it in play at 10 HP only from full HP", () => {
+    const hit = (damage: number) => act(setup({ turnPlayer: 1, p0: { active: { card: PIKACHU, damage }, bench: [GOLDEEN] }, p1: { active: { card: '30C-84', energy: [F, F, F, F] } } }), 'Mega Punch')
+    expect(hit(0).players[0].active!.damage).toBe(190)
+    expect(ids(hit(10), hit(10).players[0].discard)).toContain(PIKACHU)
+  })
+
+  it('Pikachu ex discards 3 Energy with Topaz Bolt; Light Ball adds 50 against an ex', () => {
+    const bolt = (tools: string[], def: string) => act(setup({ p0: { active: { card: PIKACHU, energy: [E.G, E.L, E.M, E.L], tools } }, p1: { active: def, bench: [GOLDEEN] } }), 'Topaz Bolt')
+    const s = bolt([], KANGASKHAN)
+    expect(s.players[0].active!.energy).toHaveLength(1)
+    expect(took(s, 300)).toBe(true)
+    expect(took(bolt(['ASC-191'], KANGASKHAN), 350)).toBe(true)
+    expect(took(bolt(['ASC-191'], 'SFA-2'), 300)).toBe(true)
+  })
+
+  it("Rillaboom's Drum Beating makes the Defending Pokémon's attacks and retreat cost {C} more", () => {
+    let s = act(setup({ p0: { active: { card: 'TWM-16', energy: [E.G] } }, p1: { active: { card: GOLDEEN, energy: [E.W, E.W] }, bench: [GOLDEEN] } }), 'Drum Beating')
+    const goldeen = s.players[1].active!
+    expect(can(s, { type: 'attack', attack: 'Pierce' })).toBe(false)
+    expect(can(s, { type: 'retreat', to: s.players[1].bench[0].id, discard: [goldeen.energy[0]] })).toBe(false)
+    expect(can(s, { type: 'retreat', to: s.players[1].bench[0].id, discard: goldeen.energy })).toBe(true)
+    s = end(end(s))
+    expect(can(s, { type: 'attack', attack: 'Pierce' })).toBe(true)
+  })
+
+  it('Rillaboom does 50 damage to itself with Wood Hammer', () => {
+    const s = act(setup({ p0: { active: { card: 'TWM-16', energy: [E.G, E.G] } }, p1: { active: KANGASKHAN } }), 'Wood Hammer')
+    expect([s.players[1].active!.damage, s.players[0].active!.damage]).toEqual([180, 50])
+  })
+
+  it('Glalie does 20 per damage counter, and discards an Energy with Crazy Headbutt', () => {
+    const glalie = (energy: string[]) => setup({ p0: { active: { card: 'TWM-52', energy } }, p1: { active: { card: KANGASKHAN, damage: 50 } } })
+    expect(act(glalie([E.W]), 'Damage Beat').players[1].active!.damage).toBe(150)
+    const s = act(glalie([E.W, E.W, E.W]), 'Crazy Headbutt')
+    expect([s.players[1].active!.damage, s.players[0].active!.energy.length]).toEqual([190, 2])
+  })
+
+  it('Binacle draws 2 cards', () => {
+    expect(act(setup({ p0: { active: { card: 'POR-42', energy: [F] } }, p1: { active: GOLDEEN } }), 'Double Draw').players[0].hand).toHaveLength(2)
+  })
+
+  it("Barbaracle's Stone Arms attaches a Basic {F} Energy from hand to a {F} Pokémon, once a turn", () => {
+    let s = setup({ p0: { active: GOLDEEN, bench: [{ card: 'POR-43', under: ['POR-42'] }, 'POR-42'], hand: [F, F, E.W] }, p1: { active: GOLDEEN } })
+    const barbaracle = s.players[0].bench[0].id
+    s = drive(s, { type: 'useAbility', source: barbaracle, ability: 'Stone Arms' })
+    expect(s.players[0].bench[0].energy).toHaveLength(1)
+    expect(s.players[0].flags.energyAttached).toBe(false)
+    expect(can(s, { type: 'useAbility', source: barbaracle, ability: 'Stone Arms' })).toBe(false)
+  })
+
+  it('Drayton takes a Pokémon and a Trainer card from the top 7', () => {
+    const s = play(setup({ p0: { active: GOLDEEN, hand: ['SSP-174'], deck: [E.W, GOLDEEN, 'TWM-151', DREEPY, 'SSP-189', E.W, E.W, KANGASKHAN] }, p1: { active: GOLDEEN } }), 'SSP-174')
+    expect(hand(s).sort()).toEqual([GOLDEEN, 'TWM-151'].sort())
+  })
+
+  it('Shadowy Darkness Energy provides {D} and protects a Benched {D} Pokémon from attacks', () => {
+    const insta = (energy: string, absolActive = false) => {
+      const absol = { card: ABSOL, energy: [energy] }
+      const p0 = absolActive ? { active: absol, bench: [GOLDEEN] } : { active: GOLDEEN, bench: [absol] }
+      const s = act(setup({ turnPlayer: 1, p0, p1: { active: { card: ZACIAN, energy: [E.M] } } }), 'Insta-Strike')
+      return absolActive ? s.players[0].active!.damage : s.players[0].bench[0].damage
+    }
+    expect([insta('PBL-83'), insta(E.D), insta('PBL-83', true)]).toEqual([0, 30, 30])
+    const absol = setup({ p0: { active: { card: ABSOL, energy: ['PBL-83', 'PBL-83'] } }, p1: { active: GOLDEEN } })
+    expect(can(absol, { type: 'attack', attack: 'Terminal Period' })).toBe(true)
+  })
+
+  it("Seismitoad's Quaking Fist: the opponent's Trainers next turn are discarded on tails", () => {
+    const outcomes = new Set<string>()
+    for (let seed = 1; seed < 30; seed++) {
+      let s = act(setup({ seed, p0: { active: { card: '30C-84', energy: [F] } }, p1: { active: KANGASKHAN, hand: ['SSP-189'], deck: [GOLDEEN, CERULEDGE] } }), 'Quaking Fist')
+      s = play(s, 'SSP-189')
+      const heads = s.coins[s.coins.length - 1]
+      expect(hand(s, 1).includes(CERULEDGE)).toBe(heads)
+      expect(ids(s, s.players[1].discard)).toEqual(['SSP-189'])
+      outcomes.add(String(heads))
+    }
+    expect(outcomes.size).toBe(2)
+  })
+})

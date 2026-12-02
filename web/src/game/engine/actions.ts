@@ -311,7 +311,23 @@ function* playTrainer(ctx: Ctx, p: PlayerId, uid: number, target?: number): Proc
   const s = ctx.s
   const pl = s.players[p]
   const c = cardOf(ctx, uid)
+  const partner = c.subtype === 'Stadium' && c.legendary ? legendaryPartner(ctx, pl.hand, uid)! : null
   takeFromZone(pl.hand, uid)
+
+  if (each(ctx, 'trainerFails').some(([src, f]) => f(src, ctx, p, uid))) {
+    // Played, but discarded instead of used, with any card played at once with it (Compendium
+    // #2453): it takes the turn's Supporter or Stadium play.
+    const together = partner !== null ? [partner] : implOf(ctx, uid)?.trainer?.playedWith?.(playerX(ctx, p, 'trainer', uid)) ?? []
+    for (const card of together) takeFromZone(pl.hand, card)
+    if (c.subtype === 'Supporter') {
+      pl.flags.supporterPlayed = true
+      thisTurn(ctx).supporters.push(c.name)
+    }
+    if (c.subtype === 'Stadium') pl.flags.stadiumPlayed = true
+    pl.discard.push(uid, ...together)
+    log(ctx, p, `${c.name} is discarded instead of being used.`)
+    return false
+  }
 
   if (c.subtype === 'Tool') {
     const slot = inPlay(pl).find(x => x.id === target)!
@@ -325,9 +341,8 @@ function* playTrainer(ctx: Ctx, p: PlayerId, uid: number, target?: number): Proc
     const oldCards = clearStadium(s)
     if (c.legendary) {
       // Both halves come from the hand at once and are one Stadium; the left half is its source.
-      const partner = legendaryPartner(ctx, pl.hand, uid)!
-      takeFromZone(pl.hand, partner)
-      const [left, right] = c.legendary === 'left' ? [uid, partner] : [partner, uid]
+      takeFromZone(pl.hand, partner!)
+      const [left, right] = c.legendary === 'left' ? [uid, partner!] : [partner!, uid]
       s.stadium = left
       s.stadiumHalf = right
     } else {
