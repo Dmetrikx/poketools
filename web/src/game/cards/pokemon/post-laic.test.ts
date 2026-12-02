@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { thisTurn } from '../../engine/rules'
 import type { GameState } from '../../engine/types'
-import { E, answers, can, canPlay, db, drive, ids, play, setup, uid } from '../testkit'
+import { E, type Picker, answers, can, canPlay, db, drive, greedy, ids, play, setup, uid } from '../testkit'
 
 const GOLDEEN = 'PBL-13'         // Water Basic 70, Pierce CC 30
 const KANGASKHAN = 'MEG-104'     // Mega ex 300, weak to Fighting
@@ -39,6 +39,27 @@ describe('post-LAIC Pokémon', () => {
   it('Smoochum attaches up to 2 Basic {P} Energy from the deck to 1 Benched Pokémon', () => {
     const s = act(setup({ p0: { active: 'SSP-75', bench: [GOLDEEN], deck: [E.W, E.P, E.P, E.P] }, p1: { active: GOLDEEN } }), 'Delightful Kiss')
     expect(ids(s, s.players[0].bench[0].energy)).toEqual([E.P, E.P])
+  })
+
+  it("Mega Audino ex's Kaleidowaltz attaches up to 2 Basic Energy per heads to any of your Pokémon", () => {
+    const outcomes = new Set<number>()
+    for (let seed = 1; seed < 30; seed++) {
+      let turn = 0
+      const alternate: Picker = (p, st) => (p.kind === 'choosePokemon' ? [p.options[turn++ % p.options.length]] : greedy(p, st))
+      const start = setup({ seed, p0: { active: { card: 'ASC-172', energy: [E.W] }, bench: [GOLDEEN], deck: [E.W, E.W, E.W, E.P, E.P, E.P, GOLDEEN] }, p1: { active: GOLDEEN } })
+      const s = act(start, 'Kaleidowaltz', alternate)
+      const heads = s.coins.slice(-3).filter(Boolean).length
+      const me = s.players[0]
+      expect([me.active!.energy.length - 1, me.bench[0].energy.length]).toEqual([heads, heads])
+      expect(me.deck.length).toBe(start.players[0].deck.length - 2 * heads)
+      outcomes.add(heads)
+    }
+    expect(outcomes.has(0) && [1, 2, 3].some(h => outcomes.has(h))).toBe(true)
+  })
+
+  it("Mega Audino ex's Ear Force does 80 more for each Energy on the opponent's Active Pokémon", () => {
+    const at = (energy: string[]) => act(setup({ p0: { active: { card: 'ASC-172', energy: [E.W, E.W, E.W] } }, p1: { active: { card: KANGASKHAN, energy } } }), 'Ear Force').players[1].active!.damage
+    expect([at([]), at([E.W, E.W])]).toEqual([20, 180])
   })
 
   it("Elgyem moves an Energy between the opponent's Pokémon", () => {
