@@ -146,6 +146,23 @@ defineCard('JTG-136', { abilities: { 'Defiant Horn': { on: { *evolved(x, ev) {
 // prevent all damage from and effects of attacks done to this Pokémon.
 defineCard('ASC-95', { attacks: { *'Splashing Dodge'(a) { damageActive(a, a.base); if (flip(a)) shieldSelf(a) } } })
 
+// Mega Audino ex — Kaleidowaltz: Flip 3 coins. For each heads, search your deck for up to 2 Basic
+// Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.
+// Ear Force: This attack does 80 more damage for each Energy attached to your opponent's Active Pokémon.
+defineCard('ASC-172', { attacks: {
+  *Kaleidowaltz(a) {
+    const heads = flips(a, 3)
+    if (!heads) return
+    const picks = yield* searchDeck(a, { filter: sel.basicEnergy(), max: 2 * heads, title: `Choose up to ${2 * heads} Basic Energy` })
+    for (const uid of picks) {
+      const [slot] = yield* choosePokemon(a, { title: `Attach ${nameOf(a, uid)} to 1 of your Pokémon`, options: inPlayOf(a, a.me) })
+      if (slot) yield* attachEnergy(a, uid, slot)
+    }
+    shuffleDeck(a, a.me)
+  },
+  *'Ear Force'(a) { const d = active(a, a.opp); hitPlus(a, d ? 80 * energyCount(a, d) : 0) },
+} })
+
 // Hop's Snorlax (JTG) — Extra Helpings: Attacks used by your Hop's Pokémon do 30 more damage to your
 // opponent's Active Pokémon (before applying Weakness and Resistance). The effect of Extra Helpings
 // doesn't stack. Dynamic Press: This Pokémon also does 80 damage to itself.

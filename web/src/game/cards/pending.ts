@@ -128,9 +128,6 @@ export const pending: Record<EffectKey, Primitive[]> = {
   "PBL-24#attack:Sonic Edge": ["ignoreDefenderEffects"],
   // Marnie's Morpeko (1 list)
   "DRI-137#attack:Spiky Wheel": ["scaleDamage"],
-  // Mega Audino ex (3 lists)
-  "ASC-172#attack:Kaleidowaltz": ["flip", "searchAttach", "shuffleDeck"],
-  "ASC-172#attack:Ear Force": ["scaleDamage"],
   // Mega Chandelure ex (4 lists)
   "PBL-38#ability:Binding Flame": ["retreatCost"],
   "PBL-38#attack:Phantom Maze": ["scaleDamage", "retreatCost"],
