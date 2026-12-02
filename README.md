@@ -124,6 +124,7 @@ make sqlc            # Regenerate DB query code from SQL
 make deploy-check    # Tests, lint, frontend tests, build, browser tests, clean tree — ready to push to main
 make deploy-status   # fly status
 make deploy-logs     # fly logs
+make wipe-prod-users # Delete every account (and its decks) on Fly, after a yes/no prompt
 make clean           # Remove bin/ and web/dist/
 make help            # List all targets
 ```
