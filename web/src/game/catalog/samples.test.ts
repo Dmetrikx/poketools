@@ -3,6 +3,7 @@ import cardsJson from './cards.json'
 import aliasesJson from './aliases.json'
 import samplesJson from '../../../../internal/sampledecks/decks.json'
 import { createCatalog, resolveEntry } from './resolve'
+import { pending } from '../cards/pending'
 import type { Aliases, CatalogCard } from './types'
 import type { Section } from '@/types/deck'
 
@@ -27,5 +28,13 @@ describe('sample decks', () => {
 
   it('have unique names', () => {
     expect(new Set(samples.map(d => d.name)).size).toBe(samples.length)
+  })
+
+  it('have no card the simulator only lists as pending', () => {
+    const pendingIds = new Set(Object.keys(pending).map(k => k.split('#')[0]))
+    for (const d of samples) {
+      const ids = d.entries.map(e => resolveEntry(catalog, { ...e, cardId: e.cardId ?? '' })?.id)
+      expect(ids.filter(id => id && pendingIds.has(id)), d.name).toEqual([])
+    }
   })
 })

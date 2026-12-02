@@ -9,13 +9,13 @@ import { addMarker, applyCondition, discardAttached, sel } from './index'
 const FIRE = energy('Fire')
 const cards = [
   FIRE,
-  pokemon('A', { name: 'Attacker', hp: 100, types: ['Fire'], attacks: [attack('Poison', [], 10, 'poison'), attack('Lock Items', [], 10, 'items')] }),
+  pokemon('A', { name: 'Attacker', hp: 100, types: ['Fire'], attacks: [attack('Poison', [], 10, 'poison'), attack('Lock Items', [], 10, 'items'), attack('Fumble', [], 10, 'fumble')] }),
   pokemon('D', { name: 'Defender', hp: 100, types: ['Water'], attacks: [attack('Tap', [], 10)] }),
   pokemon('Eevee', { name: 'Eevee ex', hp: 200, types: ['Colorless'], tags: ['ex'], abilities: [{ name: 'DNA', text: '' }], attacks: [] }),
   pokemon('Jolt', { name: 'Jolt ex', subtype: 'Stage 1', evolveFrom: 'Eevee', hp: 280, types: ['Lightning'], tags: ['ex'], attacks: [] }),
   pokemon('Toxic', { name: 'Toxic', hp: 100, types: ['Darkness'], abilities: [{ name: 'More Poison', text: '' }], attacks: [] }),
   pokemon('Mon', { name: 'Mon', hp: 60, types: ['Colorless'], attacks: [] }),
-  trainer('Item', 'Item'), trainer('Mist', 'Tool'), trainer('Fest', 'Stadium'), trainer('Zone', 'Stadium'), trainer('Igni', 'Tool'),
+  trainer('Item', 'Item'), trainer('Sup', 'Supporter'), trainer('Mist', 'Tool'), trainer('Fest', 'Stadium'), trainer('Zone', 'Stadium'), trainer('Igni', 'Tool'),
 ]
 
 const impls: Record<string, CardImpl> = {
@@ -23,9 +23,11 @@ const impls: Record<string, CardImpl> = {
     attacks: {
       *Poison(a) { if (a.defender) applyCondition(a, a.defender, 'poisoned') },
       *'Lock Items'(a) { addMarker(a, 'itemLock', { until: 'opponentsNextTurn' }) },
+      *Fumble(a) { addMarker(a, 'fumble', { until: 'opponentsNextTurn' }) },
     },
   },
   Item: { trainer: { *play() {} } },
+  Sup: { trainer: { *play(x) { x.s.players[x.me].hand.push(...x.s.players[x.me].deck.splice(0, 1)) } } },
   Mist: { trainer: { modifiers: { preventEffect: (src, _c, r) => r.target.id === src.slot?.id && r.from === 'attack' && r.by !== src.player } } },
   Fest: { trainer: { modifiers: { canHaveCondition: (_s, _ctx, slot) => slot.energy.length === 0 } } },
   Zone: {
@@ -38,6 +40,7 @@ const impls: Record<string, CardImpl> = {
   Igni: { trainer: { on: { *turnEnd(x, ev) { if (ev.player === x.me && x.self) yield* discardAttached(x, [x.card!]) } } } },
 }
 const markers: Record<string, MarkerImpl> = {
+  fumble: { modifiers: { trainerFails: (src, _c, p) => p !== src.player } },
   itemLock: { modifiers: { canPlay: (src, ctx, p, uid) => !(p !== src.player && ctx.db.card(ctx.s.cards[uid].cardId).subtype === 'Item') } },
 }
 
@@ -92,5 +95,16 @@ describe('modifier hooks', () => {
     const after = run(s, { type: 'endTurn' })
     expect(after.players[0].active!.tools).toHaveLength(0)
     expect(after.players[0].discard).toHaveLength(1)
+  })
+
+  it('a marker can make the opponent\'s Trainer cards fail: discarded, still played', () => {
+    let s = scenario({ filler: FIRE.id, p0: { active: 'A' }, p1: { active: 'D', hand: ['Sup', 'Item'] } })
+    s = run(s, { type: 'attack', attack: 'Fumble' })
+    const sup = s.players[1].hand.find(u => s.cards[u].cardId === 'Sup')!
+    const handBefore = s.players[1].hand.length
+    s = run(s, { type: 'playTrainer', card: sup })
+    expect(s.players[1].hand).toHaveLength(handBefore - 1)
+    expect(s.players[1].discard).toContain(sup)
+    expect(s.players[1].flags.supporterPlayed).toBe(true)
   })
 })

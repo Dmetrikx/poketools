@@ -111,3 +111,15 @@ defineCard('POR-88', { energy: {
     yield* searchToBench(x, { filter: sel.and(sel.basicPokemon, sel.ofType('Psychic')), max: 2, title: 'Choose up to 2 Basic {P} Pokémon' })
   } },
 } })
+
+// ── Played at Regional Stuttgart (fewer than 5 lists) ────────────────────
+
+// Shadowy Darkness Energy: provides {D}. As long as the {D} Pokémon this card is attached to is on
+// your Bench, prevent all damage done to it by attacks from your opponent's Pokémon.
+defineCard('PBL-83', { energy: {
+  provides: () => [['Darkness']],
+  modifiers: {
+    preventDamage: (src, ctx, ev) => on(src, ev.target.id) && !sel.isActive(ctx, ev.target) && is(ctx, ev.target, sel.ofType('Darkness')) &&
+      ownerOfSlot(ctx, ev.attacker) !== src.player,
+  },
+} })

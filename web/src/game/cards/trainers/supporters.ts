@@ -461,3 +461,18 @@ const tarragonCards = sel.or(sel.ofType('Fighting'), sel.basicEnergy('Fighting')
 defineCard('POR-85', { trainer: { canPlay: x => inDiscard(x, tarragonCards), *play(x) {
   yield* fromDiscard(x, { filter: tarragonCards, min: 1, max: 4, title: 'Choose up to 4 {F} Pokémon and Basic {F} Energy' })
 } } })
+
+// ── Played at Regional Stuttgart (fewer than 5 lists) ────────────────────
+
+// Drayton: Look at the top 7 cards of your deck. You may reveal a Pokémon and a Trainer card you find
+// there and put them into your hand. Shuffle the other cards back into your deck.
+defineCard('SSP-174', { trainer: { canPlay: hasDeck, *play(x) {
+  const looked = topCards(x, 7)
+  const picks = [
+    ...yield* chooseCards(x, { title: 'You may take a Pokémon', options: matching(x, looked, sel.pokemon), min: 0, max: 1 }),
+    ...yield* chooseCards(x, { title: 'You may take a Trainer card', options: matching(x, looked, sel.trainer), min: 0, max: 1 }),
+  ]
+  moveCards(x, picks, 'hand')
+  if (picks.length) log(x, x.me, `Puts ${picks.map(u => nameOf(x, u)).join(', ')} into their hand.`)
+  shuffleDeck(x, x.me)
+} } })

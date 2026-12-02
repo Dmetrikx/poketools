@@ -1,8 +1,9 @@
-// Pokémon that entered the pool from the Standard events after LAIC 2026-27
-// (played in 5+ lists), each written from its catalog text.
+// Pokémon that entered the pool from the Standard events after LAIC 2026-27,
+// each written from its catalog text: those played in 5+ lists, and the
+// rarer ones played at Regional Stuttgart (the sample decks' event).
 
 import {
-  addMarker, attachEnergy, chooseCards, chooseEnergy, choosePokemon, damage, damageActive, defineCard,
+  addMarker, attachEnergy, chooseCards, coin, chooseEnergy, choosePokemon, damage, damageActive, defineCard,
   defineMarker, discardAllEnergy, discardAttached, discardFromHand, draw, flip, flips, gust, heal, knockOut, log,
   matching, maxHp, may, moveCards, moveEnergy, nameOf, placeCounters, reaches, searchDeck, searchToBench, sel,
   selfDamage, shuffleDeck, thisTurn, type AttackX, type Ctx, type Source,
@@ -10,7 +11,7 @@ import {
 import { abilityOff } from '../../engine/modifiers'
 import { SHIELDED, cantAttackNextTurn, cantUseNextTurn, copyFromSlots, defenderCantRetreat, hitPlus, hitTimes } from './common'
 
-const { active, bench, energyCount, inPlayOf, is, isActive, ownerOfSlot, prizesLeft } = sel
+const { active, bench, energyCount, energyOn, hasWorkingAbility, inPlayOf, is, isActive, ownerOfSlot, prizesLeft } = sel
 
 /** "The effect of [ability] doesn't stack": only the first such Pokémon of its owner counts. */
 function firstWith(ctx: Ctx, src: Source, cardId: string, ability: string): boolean {
@@ -309,3 +310,97 @@ defineCard('WHT-62', { attacks: {
   *'Mind Jack'(a) { hitTimes(a, bench(a, a.opp).length) },
   *'Foul Play'(a) { const d = active(a, a.opp); if (d) yield* copyFromSlots(a, [d], 'Choose 1 of your opponent\'s Active Pokémon\'s attacks') },
 } })
+
+// ── Played at Regional Stuttgart (fewer than 5 lists) ────────────────────
+
+/** Discard n Energy from the attacking Pokémon. */
+function* discardOwnEnergy(a: AttackX, n: number) {
+  yield* discardAttached(a, yield* chooseEnergy(a, a.attacker, n, `Discard ${n} Energy from this Pokémon`))
+}
+
+// Barbaracle (POR) — Stone Arms: Once during your turn, you may use this Ability. Attach a Basic {F}
+// Energy card from your hand to 1 of your {F} Pokémon.
+defineCard('POR-43', { abilities: { 'Stone Arms': {
+  canUse: x => matching(x, x.s.players[x.me].hand, sel.basicEnergy('Fighting')).length > 0 && inPlayOf(x, x.me, sel.ofType('Fighting')).length > 0,
+  *use(x) {
+    const [uid] = yield* chooseCards(x, { title: 'Choose a Basic {F} Energy from your hand', options: matching(x, x.s.players[x.me].hand, sel.basicEnergy('Fighting')) })
+    const [slot] = yield* choosePokemon(x, { title: 'Attach it to 1 of your {F} Pokémon', options: inPlayOf(x, x.me, sel.ofType('Fighting')) })
+    if (uid !== undefined && slot) yield* attachEnergy(x, uid, slot)
+  },
+} } })
+
+// Binacle (POR) — Double Draw: Draw 2 cards.
+defineCard('POR-42', { attacks: { *'Double Draw'(a) { draw(a, 2) } } })
+
+// Galvantula (SFA) — Compound Eyes: Attacks used by this Pokémon do 50 more damage to your opponent's
+// Active Pokémon that has an Ability (before applying Weakness and Resistance). Shocking Web: If this
+// Pokémon has any {L} Energy attached, this attack does 80 more damage.
+defineCard('SFA-2', {
+  abilities: { 'Compound Eyes': { modifiers: {
+    damageDealt: (src, ctx, ev) => (ev.toActive && ev.attacker.id === src.slot?.id && ownerOfSlot(ctx, ev.target) !== src.player &&
+      hasWorkingAbility(ctx, ev.target) ? 50 : 0),
+  } } },
+  attacks: { *'Shocking Web'(a) { hitPlus(a, energyOn(a, a.attacker, 'Lightning').length ? 80 : 0) } },
+})
+
+// Glalie (TWM) — Damage Beat: This attack does 20 damage for each damage counter on your opponent's
+// Active Pokémon. Crazy Headbutt: Discard an Energy from this Pokémon.
+defineCard('TWM-52', { attacks: {
+  *'Damage Beat'(a) { const d = active(a, a.opp); if (d) hitTimes(a, sel.counters(d)) },
+  *'Crazy Headbutt'(a) { damageActive(a, a.base); yield* discardOwnEnergy(a, 1) },
+} })
+
+// Joltik (SCR) — Jolting Charge: Search your deck for up to 2 Basic {G} Energy cards and up to 2 Basic
+// {L} Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.
+defineCard('SCR-50', { attacks: { *'Jolting Charge'(a) {
+  const picks = [
+    ...yield* searchDeck(a, { filter: sel.basicEnergy('Grass'), max: 2, title: 'Choose up to 2 Basic {G} Energy' }),
+    ...yield* searchDeck(a, { filter: sel.basicEnergy('Lightning'), max: 2, title: 'Choose up to 2 Basic {L} Energy' }),
+  ]
+  for (const uid of picks) {
+    const [slot] = yield* choosePokemon(a, { title: `Attach ${nameOf(a, uid)} to 1 of your Pokémon`, options: inPlayOf(a, a.me) })
+    if (slot) yield* attachEnergy(a, uid, slot)
+  }
+  shuffleDeck(a, a.me)
+} } })
+
+// Pikachu ex (SSP) — Resolute Heart: If this Pokémon has full HP and would be Knocked Out by damage
+// from an attack, it is not Knocked Out, and its remaining HP becomes 10. Topaz Bolt: Discard 3
+// Energy from this Pokémon.
+defineCard('SSP-57', {
+  abilities: { 'Resolute Heart': { modifiers: {
+    survive: (src, _c, ev, before) => ev.target.id === src.slot?.id && before === 0,
+  } } },
+  attacks: { *'Topaz Bolt'(a) { damageActive(a, a.base); yield* discardOwnEnergy(a, 3) } },
+})
+
+// Rillaboom (TWM) — Drum Beating: During your opponent's next turn, attacks used by the Defending
+// Pokémon cost {C} more, and its Retreat Cost is {C} more. Wood Hammer: This Pokémon also does 50
+// damage to itself.
+const DRUM_BEATING = defineMarker('drumBeating', { modifiers: {
+  attackCost: (src, _c, slot, _attack, cost) => (slot.id === src.marker!.slot ? [...cost, 'Colorless'] : cost),
+  retreatCost: (src, _c, slot) => (slot.id === src.marker!.slot ? 1 : 0),
+} })
+defineCard('TWM-16', { attacks: {
+  *'Drum Beating'(a) {
+    damageActive(a, a.base)
+    if (a.defender && reaches(a, a.defender)) addMarker(a, DRUM_BEATING, { until: 'opponentsNextTurn', slot: a.defender })
+  },
+  *'Wood Hammer'(a) { damageActive(a, a.base); selfDamage(a, 50) },
+} })
+
+// Seismitoad (30C) — Quaking Fist: During your opponent's next turn, whenever they try to use a
+// Trainer card from their hand, they flip a coin. If tails, your opponent discards that Trainer card
+// instead of using it.
+const QUAKING_FIST = defineMarker('quakingFist', { modifiers: {
+  trainerFails: (src, ctx, p, uid) => {
+    if (p === src.player) return false
+    const heads = coin(ctx.s)
+    log(ctx, p, `Quaking Fist: flip ${heads ? 'heads' : `tails: ${nameOf(ctx, uid)} is discarded`}.`)
+    return !heads
+  },
+} })
+defineCard('30C-84', { attacks: { *'Quaking Fist'(a) {
+  damageActive(a, a.base)
+  addMarker(a, QUAKING_FIST, { until: 'opponentsNextTurn' })
+} } })

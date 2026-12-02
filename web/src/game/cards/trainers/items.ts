@@ -415,6 +415,7 @@ const otherTome = (x: X) => x.s.players[x.me].hand.find(u => u !== x.card && nam
 const unevolved = (x: X) => inPlayOf(x, x.me).filter(s => s.stack.length === 1)
 defineCard('CRI-83', { trainer: {
   canPlay: x => otherTome(x) !== undefined && unevolved(x).length > 0 && matching(x, x.s.players[x.me].discard, sel.basicPokemon).length > 0,
+  playedWith: x => [otherTome(x)!],
   *play(x) {
     moveCards(x, [otherTome(x)!], 'discard')
     const [uid] = yield* chooseCards(x, { title: 'Choose a Basic Pokémon in your discard pile', options: matching(x, x.s.players[x.me].discard, sel.basicPokemon) })

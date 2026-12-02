@@ -191,3 +191,20 @@ describe('Area Zero Underdepths', () => {
     expect(firstPrompt(prompts).slice(-2)).toEqual(['Discard', 'Choose'])
   })
 })
+
+describe('Quaking Fist', () => {
+  it('Compendium #2453: on tails, both Transformation Tome cards played together are discarded', () => {
+    const outcomes = new Set<boolean>()
+    for (let seed = 1; seed < 20; seed++) {
+      let s = setup({ seed, p0: { active: { card: '30C-84', energy: [E.F] } }, p1: { active: GOLDEEN, hand: ['CRI-83', 'CRI-83'], discard: [MAKUHITA] } })
+      s = drive(s, { type: 'attack', attack: 'Quaking Fist' })
+      s = play(s, 'CRI-83')
+      const heads = s.coins[s.coins.length - 1]
+      expect(ids(s, s.players[1].hand).filter(id => id === 'CRI-83')).toEqual([])
+      expect(ids(s, s.players[1].discard).filter(id => id === 'CRI-83')).toHaveLength(2)
+      expect(ids(s, [s.players[1].active!.stack[0]])).toEqual([heads ? MAKUHITA : GOLDEEN])
+      outcomes.add(heads)
+    }
+    expect(outcomes.size).toBe(2)
+  })
+})

@@ -28,14 +28,10 @@ export const pending: Record<EffectKey, Primitive[]> = {
   "SSP-130#attack:Metal Defender": ["weaknessChange", "timedMarker"],
   // Armarouge (2 lists)
   "PBL-12#attack:Flame Legion": ["scaleDamage"],
-  // Barbaracle (4 lists)
-  "POR-43#ability:Stone Arms": ["attachFromHand", "oncePerTurn"],
   // Bastiodon (1 list)
   "PBL-62#ability:Ancient Bulwark": ["preventDamage"],
   // Beheeyem (1 list)
   "TEF-74#attack:Cosmic Beatdown": ["scaleDamage"],
-  // Binacle (4 lists)
-  "POR-42#attack:Double Draw": ["draw"],
   // Blaziken (2 lists)
   "DRI-42#attack:Inferno Kick Flurry": ["discardEnergy", "damage"],
   // Brute Bonnet (2 lists)
@@ -61,8 +57,6 @@ export const pending: Record<EffectKey, Primitive[]> = {
   "MEG-95#attack:Chrono Burst": ["energyToDeck", "conditionalDamage"],
   // Dipplin (1 list)
   "SCR-13#attack:Coated Attack": ["preventDamage", "timedMarker"],
-  // Drayton (2 lists)
-  "SSP-174#text": ["lookAtTop"],
   // Duraludon (3 lists)
   "SCR-106#attack:Raging Hammer": ["scaleDamage"],
   // Eelektrik (4 lists)
@@ -91,12 +85,6 @@ export const pending: Record<EffectKey, Primitive[]> = {
   "PBL-76#text": ["stadiumAction", "searchToBench", "shuffleDeck"],
   // Furfrou (1 list)
   "POR-67#attack:Hand Trim": ["discardFromHand"],
-  // Galvantula (3 lists)
-  "SFA-2#ability:Compound Eyes": ["damageBonus"],
-  "SFA-2#attack:Shocking Web": ["conditionalDamage"],
-  // Glalie (2 lists)
-  "TWM-52#attack:Damage Beat": ["scaleDamage"],
-  "TWM-52#attack:Crazy Headbutt": ["discardEnergy"],
   // Great Haul Net (1 list)
   "CRI-78#text": ["discardToDeck"],
   // Heatran (2 lists)
@@ -108,15 +96,11 @@ export const pending: Record<EffectKey, Primitive[]> = {
   "JTG-55#ability:Flashing Draw": ["discardEnergy", "drawUntil", "oncePerTurn"],
   // Iono's Wattrel (3 lists)
   "JTG-54#attack:Quick Attack": ["flip", "conditionalDamage"],
-  // Joltik (4 lists)
-  "SCR-50#attack:Jolting Charge": ["searchAttach", "shuffleDeck"],
   // Koraidon (1 list)
   "SSP-116#attack:Unrelenting Onslaught": ["conditionalDamage", "turnHistory"],
   // Leafeon ex (1 list)
   "PRE-6#attack:Verdant Storm": ["scaleDamage"],
   "PRE-6#attack:Moss Agate": ["heal"],
-  // Light Ball (2 lists)
-  "ASC-191#text": ["damageBonus"],
   // Lilligant (1 list)
   "JTG-7#ability:Sunny Day": ["damageBonus"],
   // Lively Stadium (3 lists)
@@ -163,25 +147,15 @@ export const pending: Record<EffectKey, Primitive[]> = {
   "BLK-6#attack:Hide": ["flip", "preventDamage", "preventEffects", "timedMarker"],
   // Philippe (4 lists)
   "CRI-79#text": ["attachFromDiscard"],
-  // Pikachu ex (2 lists)
-  "SSP-57#ability:Resolute Heart": ["surviveKnockOut"],
-  "SSP-57#attack:Topaz Bolt": ["discardEnergy"],
   // Poké Ball (1 list)
   "POR-80#text": ["searchDeck", "shuffleDeck", "flip"],
   // Raging Bolt (1 list)
   "SCR-111#attack:Thunderburst Storm": ["damage", "scaleDamage"],
-  // Rillaboom (1 list)
-  "TWM-16#attack:Drum Beating": ["attackCost", "retreatCost", "timedMarker"],
-  "TWM-16#attack:Wood Hammer": ["selfDamage"],
   // Sacred Charm (3 lists)
   "PFL-93#text": ["damageReduction"],
   // Scream Tail ex (1 list)
   "TWM-94#attack:Scream": ["playLock", "timedMarker", "firstTurnRule"],
   "TWM-94#attack:Crunch": ["discardEnergy"],
-  // Seismitoad (4 lists)
-  "30C-84#attack:Quaking Fist": ["flip", "playLock", "timedMarker"],
-  // Shadowy Darkness Energy (1 list)
-  "PBL-83#text": ["preventDamage", "energyProvided"],
   // Steven's Metagross ex (3 lists)
   "DRI-145#ability:X-Boot": ["searchAttach", "shuffleDeck", "oncePerTurn"],
   // Steven's Metang (3 lists)

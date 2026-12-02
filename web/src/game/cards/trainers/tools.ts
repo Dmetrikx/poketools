@@ -130,3 +130,11 @@ defineCard('SCR-142', { trainer: { modifiers: {
     return options.find(c => canPay(ctx, slot, c)) ?? withoutOne(cost, t => t !== 'Colorless', true)
   },
 } } })
+
+// ── Played at Regional Stuttgart (fewer than 5 lists) ────────────────────
+
+// Light Ball: Attacks used by the Pikachu ex this card is attached to do 50 more damage to your
+// opponent's Active Pokémon ex (before applying Weakness and Resistance).
+defineCard('ASC-191', { trainer: { modifiers: {
+  damageDealt: (src, ctx, ev) => (ev.toActive && on(src, ev.attacker.id) && is(ctx, ev.attacker, sel.named('Pikachu ex')) && is(ctx, ev.target, sel.ex) ? 50 : 0),
+} } })
