@@ -252,9 +252,16 @@ export function reaches(x: X, target: Slot, what: EffectReach['what'] = 'effect'
   return !each(x, 'preventEffect').some(([src, f]) => f(src, x, reach))
 }
 
+/**
+ * Heals damage from a Pokémon: every effect that heals goes through here, so
+ * healAmount modifiers (Legendary Trench) apply to all of them. Moving damage
+ * counters isn't healing.
+ */
 export function heal(x: X, slot: Slot, n: number): number {
   if (!canHeal(x, slot)) return 0
-  const healed = Math.min(slot.damage, n)
+  let amount = n
+  for (const [src, f] of each(x, 'healAmount')) amount = f(src, x, slot, amount)
+  const healed = Math.min(slot.damage, amount)
   slot.damage -= healed
   if (healed) log(x, owner(x, slot), `${slotName(x, slot)} heals ${healed} damage.`)
   return healed

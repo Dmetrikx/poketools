@@ -3,13 +3,15 @@
 // rarer ones played at Regional Stuttgart (the sample decks' event).
 
 import {
-  addMarker, attachEnergy, chooseCards, coin, chooseEnergy, choosePokemon, damage, damageActive, defineCard,
+  addMarker, applyCondition, attachEnergy, chooseCards, coin, chooseEnergy, choosePokemon, damage, damageActive, defineCard,
   defineMarker, discardAllEnergy, discardAttached, discardFromHand, draw, flip, flips, gust, heal, knockOut, log,
-  matching, maxHp, may, moveCards, moveEnergy, nameOf, placeCounters, reaches, searchDeck, searchToBench, sel,
-  selfDamage, shuffleDeck, thisTurn, type AttackX, type Ctx, type Source,
+  matching, maxHp, may, moveCards, other, moveEnergy, nameOf, placeCounters, reaches, searchDeck, searchToBench, sel,
+  searchToHand, selfDamage, shuffleDeck, switchOwn, thisTurn, type AttackX, type Ctx, type Source,
 } from '../fx'
 import { abilityOff } from '../../engine/modifiers'
-import { SHIELDED, cantAttackNextTurn, cantUseNextTurn, copyFromSlots, defenderCantRetreat, hitPlus, hitTimes } from './common'
+import {
+  NO_ITEMS, SHIELDED, cantAttackNextTurn, cantUseNextTurn, copyFromSlots, defenderCantRetreat, hitPlus, hitTimes, incandescentBody,
+} from './common'
 
 const { active, bench, energyCount, energyOn, hasWorkingAbility, inPlayOf, is, isActive, ownerOfSlot, prizesLeft } = sel
 
@@ -404,3 +406,112 @@ defineCard('30C-84', { attacks: { *'Quaking Fist'(a) {
   damageActive(a, a.base)
   addMarker(a, QUAKING_FIST, { until: 'opponentsNextTurn' })
 } } })
+
+// Camerupt (ASC) — Roasting Burn: If your opponent's Active Pokémon isn't Burned, this attack does
+// nothing. Power Stomp: Discard 2 Energy from this Pokémon.
+defineCard('ASC-28', { attacks: {
+  *'Roasting Burn'(a) { if (active(a, a.opp)?.burned) damageActive(a, a.base) },
+  *'Power Stomp'(a) { damageActive(a, a.base); yield* discardOwnEnergy(a, 2) },
+} })
+
+// Dragonair (ASC) — Evolutionary Guidance: Once during your turn, if this Pokémon has any Energy
+// attached, you may use this Ability. Search your deck for an Evolution Pokémon, reveal it, and put it
+// into your hand. Then, shuffle your deck.
+defineCard('ASC-151', { abilities: { 'Evolutionary Guidance': {
+  canUse: x => !!x.self && x.self.energy.length > 0 && sel.hasDeck(x),
+  *use(x) { yield* searchToHand(x, { filter: sel.evolutionPokemon, title: 'Choose an Evolution Pokémon' }) },
+} } })
+
+// Ethan's Pichu (DRI) — Zapping Draw: Draw a card.
+defineCard('DRI-71', { attacks: { *'Zapping Draw'(a) { damageActive(a, a.base); draw(a, 1) } } })
+
+// Feebas (SSP) — Leap Out: Switch this Pokémon with 1 of your Benched Pokémon.
+defineCard('SSP-41', { attacks: { *'Leap Out'(a) { yield* switchOwn(a) } } })
+
+// Galvantula ex (SCR) — Charged Web: If your opponent's Active Pokémon is a Pokémon ex or Pokémon V,
+// this attack does 110 more damage. Fulgurite: Discard all Energy from this Pokémon. During your
+// opponent's next turn, they can't play any Item cards from their hand.
+defineCard('SCR-51', { attacks: {
+  *'Charged Web'(a) { const d = active(a, a.opp); hitPlus(a, d && is(a, d, sel.or(sel.ex, sel.tagged('V'))) ? 110 : 0) },
+  *Fulgurite(a) {
+    damageActive(a, a.base)
+    yield* discardAllEnergy(a, a.attacker)
+    addMarker(a, NO_ITEMS, { until: 'opponentsNextTurn' })
+  },
+} })
+
+// Heatran (TWM) — Incandescent Body: as Numel's. (Steel Burst is still pending.)
+defineCard('TWM-123', { abilities: { 'Incandescent Body': incandescentBody } })
+
+// Mega Camerupt ex (MEG) — Roasting Heat: If your opponent's Active Pokémon is Burned, this attack
+// does 160 more damage. Volcanic Meteor: Discard 2 Energy from this Pokémon.
+defineCard('MEG-22', { attacks: {
+  *'Roasting Heat'(a) { hitPlus(a, active(a, a.opp)?.burned ? 160 : 0) },
+  *'Volcanic Meteor'(a) { damageActive(a, a.base); yield* discardOwnEnergy(a, 2) },
+} })
+
+// Mega Dragonite ex (ASC) — Sky Transport: Once during your turn, you may use this Ability. Switch
+// your Active Pokémon with 1 of your Benched Pokémon. Ryuno Glide: Discard 2 Energy from this Pokémon.
+defineCard('ASC-152', {
+  abilities: { 'Sky Transport': {
+    canUse: x => bench(x, x.me).length > 0 && !!active(x, x.me),
+    *use(x) { yield* switchOwn(x) },
+  } },
+  attacks: { *'Ryuno Glide'(a) { damageActive(a, a.base); yield* discardOwnEnergy(a, 2) } },
+})
+
+// Mega Golisopod ex (DLR) — Finishing Blow: If your opponent's Active Pokémon already has any damage
+// counters on it, this attack does 160 more damage. Quadruple Hold: During your opponent's next turn,
+// the Defending Pokémon can't retreat.
+defineCard('DLR-11', { attacks: {
+  *'Finishing Blow'(a) { const d = active(a, a.opp); hitPlus(a, d && d.damage > 0 ? 160 : 0) },
+  *'Quadruple Hold'(a) { damageActive(a, a.base); defenderCantRetreat(a) },
+} })
+
+// Milotic ex (SSP) — Sparkling Scales: Prevent all damage from and effects of attacks from your
+// opponent's Tera Pokémon done to this Pokémon. Hypno Splash: Your opponent's Active Pokémon is now Asleep.
+// Attacks are used by the Active Pokémon, so an attack's effect comes from the attacking player's Active.
+defineCard('SSP-42', {
+  abilities: { 'Sparkling Scales': { modifiers: {
+    preventDamage: (src, ctx, ev) => ev.target.id === src.slot?.id && ownerOfSlot(ctx, ev.attacker) !== src.player && is(ctx, ev.attacker, sel.tera),
+    preventEffect: (src, ctx, r) => {
+      if (r.target.id !== src.slot?.id || r.from !== 'attack' || r.by === src.player) return false
+      const attacker = active(ctx, r.by)
+      return !!attacker && is(ctx, attacker, sel.tera)
+    },
+  } } },
+  attacks: { *'Hypno Splash'(a) { damageActive(a, a.base); const d = active(a, a.opp); if (d) applyCondition(a, d, 'asleep') } },
+})
+
+// Numel (ASC) — Incandescent Body: If this Pokémon is in the Active Spot and is damaged by an attack
+// from your opponent's Pokémon (even if this Pokémon is Knocked Out), the Attacking Pokémon is now Burned.
+defineCard('ASC-27', { abilities: { 'Incandescent Body': incandescentBody } })
+
+// Orthworm ex (SCR) — Pummeling Payback: If this Pokémon is damaged by an attack from your opponent's
+// Pokémon (even if this Pokémon is Knocked Out), put 2 damage counters on the Attacking Pokémon for
+// each {M} Energy attached to this Pokémon. Rock Tomb: During your opponent's next turn, the
+// Defending Pokémon can't retreat.
+defineCard('SCR-110', {
+  abilities: { 'Pummeling Payback': { on: { damagedByAttack(x, ev) {
+    if (!x.self || ev.target.id !== x.self.id || ownerOfSlot(x, ev.attacker) === x.me) return
+    placeCounters(x, ev.attacker, 2 * energyCount(x, x.self, 'Metal'))
+  } } } },
+  attacks: { *'Rock Tomb'(a) { damageActive(a, a.base); defenderCantRetreat(a) } },
+})
+
+// Purrloin (WHT) — Invite Evil: Search your deck for up to 3 {D} Pokémon, reveal them, and put them
+// into your hand. Then, shuffle your deck.
+defineCard('WHT-55', { attacks: { *'Invite Evil'(a) {
+  yield* searchToHand(a, { filter: sel.ofType('Darkness'), max: 3, title: 'Choose up to 3 {D} Pokémon' })
+} } })
+
+// Totodile (TEF) — Big Bite: During your opponent's next turn, the Defending Pokémon can't retreat.
+defineCard('TEF-39', { attacks: { *'Big Bite'(a) { damageActive(a, a.base); defenderCantRetreat(a) } } })
+
+// Wimpod (DLR) — Punk Out: If your opponent has any Pokémon ex in play, this Pokémon has no Retreat Cost.
+defineCard('DLR-10', { abilities: { 'Punk Out': { modifiers: {
+  retreatCost: (src, ctx, slot) => (slot.id === src.slot?.id && inPlayOf(ctx, other(src.player), sel.ex).length > 0 ? 'none' : 0),
+} } } })
+
+// Zekrom (30C) — Nitro Thunder: If this Pokémon has any {R} Energy attached, this attack does 80 more damage.
+defineCard('30C-56', { attacks: { *'Nitro Thunder'(a) { hitPlus(a, energyOn(a, a.attacker, 'Fire').length ? 80 : 0) } } })

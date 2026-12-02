@@ -8,23 +8,24 @@
   "https://limitlesstcg.com/tournaments/581",
   "https://limitlesstcg.com/tournaments/580",
   "https://limitlesstcg.com/tournaments/579",
-  "https://limitlesstcg.com/tournaments/578"
+  "https://limitlesstcg.com/tournaments/578",
+  "https://limitlesstcg.com/tournaments/586"
  ],
  "fixtureTournament": "https://limitlesstcg.com/tournaments/574",
- "lists": 3088,
+ "lists": 3587,
  "fixtureLists": 474,
- "total": 479,
- "pokemonNames": 270,
+ "total": 502,
+ "pokemonNames": 287,
  "totals": {
-  "pokemon": 303,
-  "Supporter": 55,
+  "pokemon": 321,
+  "Supporter": 56,
   "Item": 53,
-  "Tool": 20,
-  "Stadium": 24,
+  "Tool": 22,
+  "Stadium": 26,
   "Basic Energy": 8,
   "Special Energy": 16
  },
- "newCards": 1,
+ "newCards": 23,
  "archetypes": {
   "Dragapult": 109,
   "Basic Box": 54,

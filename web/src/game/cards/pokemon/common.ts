@@ -3,8 +3,8 @@
 import type { CardFilter } from '../../effects/select'
 import {
   addMarker, attachEnergy, cardOf, chooseCards, chooseOption, choosePokemon, damageActive, defineMarker,
-  lastTurnOf, log, matching, nameOf, reaches, sel, shuffleInPlace, thisTurn, useAttackOf,
-  type AttackX, type Proc, type Slot, type X,
+  applyCondition, lastTurnOf, log, matching, nameOf, reaches, sel, shuffleInPlace, thisTurn, useAttackOf,
+  type AbilityImpl, type AttackX, type Proc, type Slot, type X,
 } from '../fx'
 
 const { ownerOfSlot, is } = sel
@@ -74,6 +74,17 @@ export const takesLessNextTurn = (a: AttackX, amount: number) => addMarker(a, TA
 function reachesDefender(a: AttackX): boolean {
   return !!a.defender && reaches(a, a.defender)
 }
+
+// ── abilities ────────────────────────────────────────────────────────────
+
+/**
+ * Incandescent Body (Numel, Heatran): If this Pokémon is in the Active Spot and is damaged by an
+ * attack from your opponent's Pokémon (even if this Pokémon is Knocked Out), the Attacking Pokémon
+ * is now Burned.
+ */
+export const incandescentBody: AbilityImpl = { on: { damagedByAttack(x, ev) {
+  if (x.self && ev.target.id === x.self.id && ev.wasActive && ownerOfSlot(x, ev.attacker) !== x.me) applyCondition(x, ev.attacker, 'burned')
+} } }
 
 // ── attack helpers ───────────────────────────────────────────────────────
 

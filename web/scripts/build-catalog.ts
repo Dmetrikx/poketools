@@ -30,7 +30,7 @@ const OUT = join(HERE, '../src/game/catalog')
 const REPORT = join(HERE, 'catalog-report.md')
 
 /** LAIC first: its lists are the fixture decks. */
-const TOURNAMENTS = [574, 585, 584, 583, 582, 581, 580, 579, 578]
+const TOURNAMENTS = [574, 585, 584, 583, 582, 581, 580, 579, 578, 586]
 const FIXTURE_TOURNAMENT = 574
 const LIMITLESS = 'https://limitlesstcg.com'
 const TCGDEX = 'https://api.tcgdex.net/v2/en'
@@ -48,6 +48,7 @@ const MIN_REPRINTED_TRAINERS = 0.3
  */
 const LEGENDARY_STADIUMS: Record<string, [string, string]> = {
   'Legendary Pyroduct': ['DLR-94', 'DLR-95'],
+  'Legendary Trench': ['DLR-98', 'DLR-99'],
 }
 
 /** The half a Legendary Stadium print is, if it is one. */

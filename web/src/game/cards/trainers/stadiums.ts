@@ -101,6 +101,10 @@ defineCard('TWM-153', { trainer: { modifiers: { noTools: () => true } } })
 // The engine pairs the halves (CatalogCard.legendary); the left half is the effect's source.
 defineCards(['DLR-94', 'DLR-95'], { trainer: { modifiers: { noAbilities: (_src, ctx, slot) => is(ctx, slot, sel.evolutionPokemon) } } })
 
+// Legendary Trench (left half DLR-98, right half DLR-99): Whenever a Pokémon (yours or your
+// opponent's) is healed, double the amount of damage healed. Played as Legendary Pyroduct is.
+defineCards(['DLR-98', 'DLR-99'], { trainer: { modifiers: { healAmount: (_src, _c, _slot, n) => n * 2 } } })
+
 // Lumiose City: Once during each player's turn, that player may search their deck for a Basic
 // Pokémon and put it onto their Bench. Then, that player shuffles their deck. If a player searches
 // their deck in this way, their turn ends.

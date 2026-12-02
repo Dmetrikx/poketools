@@ -138,3 +138,24 @@ defineCard('SCR-142', { trainer: { modifiers: {
 defineCard('ASC-191', { trainer: { modifiers: {
   damageDealt: (src, ctx, ev) => (ev.toActive && on(src, ev.attacker.id) && is(ctx, ev.attacker, sel.named('Pikachu ex')) && is(ctx, ev.target, sel.ex) ? 50 : 0),
 } } })
+
+// Custom Vest: If the Pokémon this card is attached to isn't a Mega Evolution Pokémon ex, it takes 60
+// less damage from attacks from your opponent's Mega Evolution Pokémon ex (after applying Weakness and Resistance).
+const megaEx = sel.and(sel.mega, sel.ex)
+defineCard('DLR-91', { trainer: { modifiers: {
+  damageTaken: (src, ctx, ev) => (on(src, ev.target.id) && !is(ctx, ev.target, megaEx) && ownerOfSlot(ctx, ev.attacker) !== src.player &&
+    is(ctx, ev.attacker, megaEx) ? 60 : 0),
+} } })
+
+// Deluxe Bomb: If the Pokémon this card is attached to is in the Active Spot and is damaged by an
+// attack from your opponent's Pokémon (even if this Pokémon is Knocked Out), put 12 damage counters
+// on the Attacking Pokémon. If you placed any damage counters in this way, discard this card.
+defineCard('SCR-134', { trainer: { on: { damagedByAttack(x, ev) {
+  if (!x.self || x.card === null || ev.target.id !== x.self.id || !ev.wasActive || ownerOfSlot(x, ev.attacker) === x.me) return
+  if (!placeCounters(x, ev.attacker, 12)) return
+  const i = x.self.tools.indexOf(x.card)
+  if (i < 0) return
+  x.self.tools.splice(i, 1)
+  x.s.players[x.me].discard.push(x.card)
+  log(x, x.me, 'Deluxe Bomb is discarded.')
+} } } })

@@ -476,3 +476,10 @@ defineCard('SSP-174', { trainer: { canPlay: hasDeck, *play(x) {
   if (picks.length) log(x, x.me, `Puts ${picks.map(u => nameOf(x, u)).join(', ')} into their hand.`)
   shuffleDeck(x, x.me)
 } } })
+
+// Lacey: Shuffle your hand into your deck. Then, draw 4 cards. If your opponent has 3 or fewer Prize
+// cards remaining, draw 8 cards instead.
+defineCard('SCR-139', { trainer: { *play(x) {
+  shuffleHandIntoDeck(x, x.me)
+  draw(x, prizesLeft(x, x.opp) <= 3 ? 8 : 4)
+} } })
