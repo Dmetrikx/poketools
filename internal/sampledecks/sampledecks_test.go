@@ -1,18 +1,17 @@
-package devseed
+package sampledecks
 
 import (
 	"context"
-	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/dariomendez/poketools/internal/auth"
 	"github.com/dariomendez/poketools/internal/deck"
 	"github.com/dariomendez/poketools/internal/repository"
 	sqlitedb "github.com/dariomendez/poketools/internal/repository/sqlite"
 )
-
-const catalogDir = "../../web/src/game/catalog"
 
 // offlineResolver fails the test if seeding looks a card up.
 type offlineResolver struct{ t *testing.T }
@@ -45,13 +44,20 @@ func TestSeed(t *testing.T) {
 	svc, userID := newTestService(t)
 	ctx := context.Background()
 
-	if n, err := Seed(ctx, svc, userID, catalogDir); err != nil || n != 36 {
-		t.Fatalf("Seed = %d, %v, want 36 decks", n, err)
+	want := Count()
+	if want < 70 {
+		t.Fatalf("Count = %d, want the LAIC and Stuttgart decks", want)
 	}
+	start := time.Now()
+	if n, err := Seed(ctx, svc, userID); err != nil || n != want {
+		t.Fatalf("Seed = %d, %v, want %d decks", n, err, want)
+	}
+	t.Logf("seeded %d decks in %v", want, time.Since(start))
 	decks, err := svc.List(ctx, userID)
-	if err != nil || len(decks) != 36 {
-		t.Fatalf("List = %d decks, %v, want 36", len(decks), err)
+	if err != nil || len(decks) != want {
+		t.Fatalf("List = %d decks, %v, want %d", len(decks), err, want)
 	}
+	events := map[string]int{}
 	for _, listed := range decks {
 		d, err := svc.Get(ctx, userID, listed.ID)
 		if err != nil {
@@ -68,50 +74,45 @@ func TestSeed(t *testing.T) {
 				t.Errorf("%s: cover %s is not a Pokémon", d.Name, c.Name)
 			}
 		}
+		if i := strings.LastIndex(d.Name, " ("); i > 0 {
+			events[d.Name[i:]]++
+		}
+	}
+	if events[" (LAIC)"] != 36 || events[" (Stuttgart)"] == 0 {
+		t.Errorf("decks by event = %v, want 36 from LAIC and some from Stuttgart", events)
 	}
 
-	// Restarting adds nothing, even after some decks were deleted.
+	// Seeding again adds nothing, even after some decks were deleted.
 	if err := svc.Delete(ctx, userID, decks[0].ID); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if n, err := Seed(ctx, svc, userID, catalogDir); err != nil || n != 0 {
+	if n, err := Seed(ctx, svc, userID); err != nil || n != 0 {
 		t.Errorf("second Seed = %d, %v, want 0", n, err)
 	}
-	if decks, _ := svc.List(ctx, userID); len(decks) != 35 {
-		t.Errorf("%d decks after the second Seed, want 35", len(decks))
+	if decks, _ := svc.List(ctx, userID); len(decks) != want-1 {
+		t.Errorf("%d decks after the second Seed, want %d", len(decks), want-1)
 	}
 }
 
-func TestSeed_BadInputSavesNothing(t *testing.T) {
-	const good = `{"archetype":"A","cards":[{"count":4,"name":"Abra","set":"MEG","number":"54","kind":"pokemon"}]}`
-	tests := []struct{ name, decks, cards string }{
-		{"missing catalog", "[" + good + "]", ""},
-		{"broken catalog", "[" + good + "]", "{"},
-		{"broken decks", "[", "[]"},
-		{"invalid kind in a later deck", "[" + good + `,{"archetype":"B","cards":[{"kind":"item"}]}]`, "[]"},
+func TestParse_RejectsBadInput(t *testing.T) {
+	const entry = `{"name":"Abra","setCode":"MEG","number":"54","count":4,"section":"pokemon"}`
+	good := `{"name":"A","covers":[0],"entries":[` + entry + `]}`
+	if _, err := parse([]byte("[" + good + "]")); err != nil {
+		t.Fatalf("parse(good) = %v", err)
+	}
+	tests := []struct{ name, decks string }{
+		{"broken json", "["},
+		{"no name", `[{"entries":[` + entry + `]}]`},
+		{"no cards", `[{"name":"A"}]`},
+		{"invalid section in a later deck", "[" + good + `,{"name":"B","entries":[{"name":"X","count":1,"section":"item"}]}]`},
+		{"zero count", `[{"name":"A","entries":[{"name":"X","count":0,"section":"trainer"}]}]`},
+		{"cover out of range", `[{"name":"A","covers":[1],"entries":[` + entry + `]}]`},
+		{"too many covers", `[{"name":"A","covers":[0,0,0],"entries":[` + entry + `]}]`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc, userID := newTestService(t)
-			dir := t.TempDir()
-			if err := os.Mkdir(filepath.Join(dir, "fixtures"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			files := map[string]string{"fixtures/decks.json": tt.decks, "cards.json": tt.cards}
-			for name, content := range files {
-				if content == "" {
-					continue
-				}
-				if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-
-			if _, err := Seed(context.Background(), svc, userID, dir); err == nil {
-				t.Error("Seed succeeded, want an error")
-			}
-			if decks, _ := svc.List(context.Background(), userID); len(decks) != 0 {
-				t.Errorf("%d decks saved, want 0", len(decks))
+			if _, err := parse([]byte(tt.decks)); err == nil {
+				t.Error("parse succeeded, want an error")
 			}
 		})
 	}

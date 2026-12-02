@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -21,7 +22,8 @@ type AuthHandler struct {
 	svc         *auth.Service
 	allowSignup bool
 	isDev       bool
-	devUser     *auth.User // see SetDevUser
+	devUser     *auth.User                        // see SetDevUser
+	onSignup    func(context.Context, *auth.User) // see OnSignup
 }
 
 func NewAuthHandler(svc *auth.Service, allowSignup, isDev bool) *AuthHandler {
@@ -32,6 +34,14 @@ func NewAuthHandler(svc *auth.Service, allowSignup, isDev bool) *AuthHandler {
 // in as u. Development only (config.DevUser); call it before serving.
 func (h *AuthHandler) SetDevUser(u *auth.User) {
 	h.devUser = u
+}
+
+// OnSignup runs f for every new account, after it's created and before the
+// response is sent; main uses it to give the account sample decks. f handles
+// its own errors: signup succeeds either way. Its context outlives a client
+// that disconnects, so f always runs to the end. Call it before serving.
+func (h *AuthHandler) OnSignup(f func(context.Context, *auth.User)) {
+	h.onSignup = f
 }
 
 type credentials struct {
@@ -64,6 +74,9 @@ func (h *AuthHandler) Signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.onSignup != nil {
+		h.onSignup(context.WithoutCancel(r.Context()), u)
+	}
 	h.setSessionCookie(w, token, int(auth.SessionTTL.Seconds()))
 	writeJSON(w, http.StatusCreated, map[string]any{"user": u})
 }

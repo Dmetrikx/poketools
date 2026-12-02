@@ -5,7 +5,7 @@ MODULE  := github.com/dariomendez/poketools
 STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.7.0
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: dev dev-backend dev-frontend build build-backend build-frontend sqlc catalog test test-v \
+.PHONY: dev dev-backend dev-frontend build build-backend build-frontend sqlc catalog samples test test-v \
 	test-frontend lint lint-go check e2e shot deploy-check deploy-status deploy-logs kill-stale clean help
 
 # ── Development ────────────────────────────────────────────────────────────────
@@ -22,9 +22,9 @@ dev: ## Run backend and frontend concurrently
 # `exec` replaces the shell with the server, so Ctrl-C reaches it directly and
 # graceful shutdown actually runs.
 #
-# DEV_USER logs the browser in automatically, and DEV_CATALOG gives that user
-# sample decks when it has none. Set only here, never in production.
-# `DEV_USER= make dev` turns both off.
+# DEV_USER logs the browser in automatically, as a user that gets the sample
+# decks whenever it has none. Set only here, never in production.
+# `DEV_USER= make dev` turns it off.
 dev-backend: ## Run the Go API server, auto-logged in as a dev user
 	@lsof -ti:$${PORT:-8080} >/dev/null 2>&1 && { \
 		echo ""; \
@@ -37,7 +37,6 @@ dev-backend: ## Run the Go API server, auto-logged in as a dev user
 	} || true
 	@go build -o bin/$(BINARY) ./cmd/server && \
 		DEV_USER="$${DEV_USER-dev@poketools.local}" \
-		DEV_CATALOG="$${DEV_CATALOG-web/src/game/catalog}" \
 		exec ./bin/$(BINARY)
 
 dev-frontend: ## Run the Vite dev server
@@ -65,6 +64,9 @@ sqlc: ## Regenerate sqlc query code
 # ARGS=--accept writes even if an existing id disappeared.
 catalog: ## Rebuild the matchup simulator card catalog
 	cd web && npm run catalog -- $(ARGS)
+
+samples: ## Rebuild the sample decks new accounts start with (after make catalog)
+	cd web && npm run samples -- $(ARGS)
 
 # ── Testing ────────────────────────────────────────────────────────────────────
 

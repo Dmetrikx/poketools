@@ -13,9 +13,9 @@ import (
 	"github.com/dariomendez/poketools/internal/card"
 	"github.com/dariomendez/poketools/internal/config"
 	"github.com/dariomendez/poketools/internal/deck"
-	"github.com/dariomendez/poketools/internal/devseed"
 	"github.com/dariomendez/poketools/internal/repository"
 	sqlitedb "github.com/dariomendez/poketools/internal/repository/sqlite"
+	"github.com/dariomendez/poketools/internal/sampledecks"
 	"github.com/dariomendez/poketools/internal/server"
 	"github.com/dariomendez/poketools/internal/version"
 	"github.com/dariomendez/poketools/pkg/tcgdex"
@@ -56,6 +56,11 @@ func main() {
 	deckSvc := deck.NewService(deckRepo, cardSvc)
 	deckHandler := api.NewDeckHandler(deckSvc)
 
+	// Every new account starts with the sample decks.
+	authHandler.OnSignup(func(ctx context.Context, u *auth.User) {
+		seedSamples(ctx, deckSvc, u)
+	})
+
 	// ── Development auto-login ────────────────────────────────────────────────
 	// DevUser is always empty outside development (config.Load).
 	if cfg.DevUser != "" {
@@ -66,15 +71,9 @@ func main() {
 		}
 		authHandler.SetDevUser(devUser)
 		slog.Warn("auto-login is on: visitors are logged in as the dev user", "email", devUser.Email)
-
-		if cfg.DevCatalog != "" {
-			n, err := devseed.Seed(context.Background(), deckSvc, devUser.ID, cfg.DevCatalog)
-			if err != nil {
-				slog.Error("failed to add sample decks", "err", err)
-			} else if n > 0 {
-				slog.Info("added sample decks", "count", n)
-			}
-		}
+		// The dev user is never signed up, so it gets them here: on any start
+		// where it has no decks.
+		seedSamples(context.Background(), deckSvc, devUser)
 	}
 
 	// ── HTTP Server ───────────────────────────────────────────────────────────
@@ -101,6 +100,17 @@ func main() {
 	cancel()
 	if err := srv.Shutdown(context.Background()); err != nil {
 		slog.Error("shutdown error", "err", err)
+	}
+}
+
+// seedSamples gives the user the sample decks if they have none. A failure is
+// only logged: the account works without them.
+func seedSamples(ctx context.Context, svc *deck.Service, u *auth.User) {
+	n, err := sampledecks.Seed(ctx, svc, u.ID)
+	if err != nil {
+		slog.Error("failed to add sample decks", "user", u.ID, "added", n, "err", err)
+	} else if n > 0 {
+		slog.Info("added sample decks", "user", u.ID, "count", n)
 	}
 }
 
