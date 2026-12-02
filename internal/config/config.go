@@ -1,7 +1,12 @@
 package config
 
 import (
+	"errors"
+	"io/fs"
+	"log/slog"
 	"os"
+
+	"github.com/joho/godotenv"
 )
 
 type Config struct {
@@ -27,7 +32,11 @@ type Config struct {
 	DevUser string
 }
 
+// Load reads the configuration from the environment, after filling in unset
+// variables from a git-ignored .env file in the working directory, if there
+// is one (see loadDotEnv).
 func Load() *Config {
+	loadDotEnv(".env")
 	cfg := &Config{
 		Port:         getEnv("PORT", "8080"),
 		DatabasePath: getEnv("DATABASE_PATH", "poketools.db"),
@@ -59,4 +68,31 @@ func getEnv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// loadDotEnv sets each variable in the file at path that isn't already in the
+// environment, so the shell, make, Fly and tests always win, even with an
+// empty value (`DEV_USER= make dev`). It's for local development: the Docker
+// image never contains a .env. A missing file is fine; an unreadable one is
+// ignored with a warning.
+//
+// DEV_USER is never read from the file: only `make dev-backend` may set it,
+// or a plain ./bin/poketools would log every visitor in.
+func loadDotEnv(path string) {
+	vars, err := godotenv.Read(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	if err != nil {
+		slog.Warn("ignoring "+path, "err", err)
+		return
+	}
+	for k, v := range vars {
+		if k == "DEV_USER" {
+			continue
+		}
+		if _, set := os.LookupEnv(k); !set {
+			_ = os.Setenv(k, v)
+		}
+	}
 }

@@ -37,6 +37,11 @@ export default defineConfig({
       DATABASE_PATH: db,
       ENV: 'development',
       DEV_USER: 'e2e@poketools.local',
+      // The server reads a .env from the repo root, but never over a variable
+      // that's set, even to nothing: a developer's Google client stays out,
+      // so the tests see what CI sees.
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
       // Nothing listens on port 9: the server's TCGdex requests fail at once,
       // so the tests are offline. Imports save cards they can't resolve.
       HTTPS_PROXY: 'http://127.0.0.1:9',

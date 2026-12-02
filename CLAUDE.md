@@ -12,7 +12,7 @@ It follows the same layout and conventions as the user's other projects started 
 
 ```bash
 make dev              # Run backend + frontend (port 8080 + 5173), auto-logged in with sample decks
-                      # (DEV_USER= make dev: the login page; needs GOOGLE_CLIENT_ID/SECRET to sign in)
+                      # (DEV_USER= make dev: the login page; needs GOOGLE_CLIENT_ID/SECRET, e.g. in .env, to sign in)
 make dev-backend      # Build + exec the Go API server (refuses if :8080 is taken)
 make dev-frontend     # Vite dev server only (port 5173)
 make kill-stale       # Kill a leftover dev server holding :8080
@@ -100,7 +100,7 @@ internal/
     service.go                       # LoginWithGoogle, Logout, Authenticate, Repository
     google.go                        # Google OAuth client (code exchange, userinfo)
   card/                              # Card domain (proxies TCGdex)
-  config/config.go                   # PORT, DATABASE_PATH, ENV, PUBLIC_URL, GOOGLE_*, ALLOW_SIGNUP, DEV_USER
+  config/config.go                   # PORT, DATABASE_PATH, ENV, PUBLIC_URL, GOOGLE_*, ALLOW_SIGNUP, DEV_USER; fills unset ones from .env
   deck/                              # Deck domain
     deck.go                          # Deck, CardEntry, Section, ErrNotFound
     service.go                       # Service + Repository (all methods take userID)
@@ -186,7 +186,7 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 - `internal/auth/service_test.go`: `LoginWithGoogle` (new, linked, linked by verified email, closed signups) against a fake repository with an injectable clock; `google_test.go`: the OAuth client against an `httptest` Google
 - `internal/server/router_test.go`: the real router over a temp SQLite DB with cookie-jar clients and an offline `fakeTCGdex`; covers Google sign-in through a `fakeGoogle` (callback state, safe `next`, closed signups, not configured), dev auto-login, sample decks on signup, isolation between users, deck covers, import card resolution, and the SPA fallback
 - `internal/card/service_test.go`: `Resolve` ID candidates and Pocket filtering against a fake TCGdex; `pkg/tcgdex/client_test.go`: the client against `httptest`
-- `internal/config/config_test.go`: dev settings are off by default and cleared outside development
+- `internal/config/config_test.go`: dev settings are off by default and cleared outside development; `.env` fills only unset variables and never sets `DEV_USER`
 - `internal/sampledecks/sampledecks_test.go`: seeds the embedded sample decks into a temp SQLite DB, offline (60 cards and two Pokémon covers each); never adds to existing decks; bad input fails before anything is saved. `web/src/game/catalog/samples.test.ts` checks every sample deck still resolves in the catalog
 - `internal/repository/db_test.go`: migration runner, pragma-per-connection, pre-runner schema replacement, 0004 keeping existing users
 - `internal/format/*/parser_test.go`: import + roundtrip per format
@@ -224,9 +224,9 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 | `DATABASE_PATH` | `poketools.db` | `/data/poketools.db` on Fly |
 | `ENV` | `development` | anything else turns on `Secure` cookies |
 | `PUBLIC_URL` | `http://localhost:5173` | `https://poketools-k5-rwq.fly.dev` in fly.toml; Google's redirect URI is `{PUBLIC_URL}/api/auth/google/callback` |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | empty | Fly secrets; required outside development. Locally: `GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… DEV_USER= make dev` (redirect URI `http://localhost:5173/api/auth/google/callback`) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | empty | Fly secrets; required outside development. Locally: put them in `.env` (see `.env.example`), then `DEV_USER= make dev` (redirect URI `http://localhost:5173/api/auth/google/callback`) |
 | `ALLOW_SIGNUP` | `true` | `false` stops Google sign-in from creating accounts; existing ones still sign in |
-| `DEV_USER` | empty | Auto-login email, set by `make dev` (`dev@poketools.local`); ignored unless `ENV=development`. Gets the sample decks at startup whenever it has none |
+| `DEV_USER` | empty | Auto-login email, set by `make dev` (`dev@poketools.local`); ignored unless `ENV=development`, and never read from `.env`. Gets the sample decks at startup whenever it has none |
 
 ## Deployment (Fly.io)
 
