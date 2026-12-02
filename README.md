@@ -135,6 +135,8 @@ make help            # List all targets
 
 The server reads configuration from environment variables. All have sensible defaults for local development.
 
+Locally, it also reads a `.env` file (git-ignored) from the directory it starts in: copy `.env.example` to `.env` and fill in the Google client to try sign-in with `DEV_USER= make dev`. A variable already set in the environment always wins, even when empty, and `DEV_USER` is never read from the file. The Docker image never contains a `.env`.
+
 | Variable | Default | Description |
 |---|---|---|
 | `PORT` | `8080` | HTTP listen port |
@@ -143,7 +145,7 @@ The server reads configuration from environment variables. All have sensible def
 | `PUBLIC_URL` | `http://localhost:5173` | Where the site is served; Google returns to `{PUBLIC_URL}/api/auth/google/callback` |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | empty | The Google OAuth client. Required outside development (the server won't start without them); optional locally, where `DEV_USER` logs you in anyway |
 | `ALLOW_SIGNUP` | `true` | Set to `false` to stop Google sign-in from creating accounts (existing ones can still sign in) |
-| `DEV_USER` | empty | Email to log every visitor in as. Set by `make dev` (`dev@poketools.local`); ignored unless `ENV=development`. Never set it in production |
+| `DEV_USER` | empty | Email to log every visitor in as. Set by `make dev` (`dev@poketools.local`); ignored unless `ENV=development`, and never read from `.env`. Never set it in production |
 
 ---
 
