@@ -37,7 +37,6 @@ export default defineConfig({
       DATABASE_PATH: db,
       ENV: 'development',
       DEV_USER: 'e2e@poketools.local',
-      DEV_CATALOG: 'web/src/game/catalog',
       // Nothing listens on port 9: the server's TCGdex requests fail at once,
       // so the tests are offline. Imports save cards they can't resolve.
       HTTPS_PROXY: 'http://127.0.0.1:9',

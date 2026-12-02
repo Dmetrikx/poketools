@@ -23,6 +23,7 @@ make test-frontend    # Frontend tests only: catalog, engine, effects, every car
 make e2e              # Build, then the browser (Playwright) tests (ARGS="play --headed")
 make shot             # Screenshot the running app (URL=/ OUT=shot.png ARGS="--viewport 390x844")
 make catalog          # Rebuild the simulator's card catalog (ARGS=--refresh refetches)
+make samples          # Rebuild the sample decks new accounts start with (after make catalog)
 make sqlc             # Regenerate sqlc query code after modifying SQL
 make build            # Production build (frontend compiled into binary, version via ldflags)
 make deploy-check     # Go tests + lint + frontend tests + build + browser tests + clean tree: ready to push to main
@@ -48,7 +49,7 @@ make deploy-logs      # fly logs
 - **SQLite pragmas go in the DSN** (`repository.Open`), never `db.Exec`. `foreign_keys` and `busy_timeout` are per-connection; Exec only configures one pooled connection.
 - **The `/*` SPA route stays outside `RequireAuth`.** The login page is served by it. And its fallback rewrites to `/`, not `/index.html` (FileServer redirects `/index.html` → `./`, which loops on nested routes).
 - **Only `sha256(token)` is stored for sessions.** The raw token exists only in the `poketools_session` cookie (HttpOnly, SameSite=Lax, Secure outside development).
-- **Auto-login needs `DEV_USER` *and* `ENV=development`.** `ENV` defaults to development, so `DEV_USER` must never have a default in the code or be set in `fly.toml` or the Dockerfile; only `make dev-backend` sets it. `config.Load` clears `DevUser` / `DevCatalog` in any other environment. `auth.Service.StartSession` checks no credentials: only the dev auto-login in `AuthHandler.Me` may call it.
+- **Auto-login needs `DEV_USER` *and* `ENV=development`.** `ENV` defaults to development, so `DEV_USER` must never have a default in the code or be set in `fly.toml` or the Dockerfile; only `make dev-backend` sets it. `config.Load` clears `DevUser` in any other environment. `auth.Service.StartSession` checks no credentials: only the dev auto-login in `AuthHandler.Me` may call it.
 - **Secrets go through `fly secrets set`**, never `[env]` in fly.toml. Never bulk-import a `.env` into fly secrets.
 
 ### Key Design Decisions
@@ -72,7 +73,8 @@ cmd/server/main.go
   ├─ api.NewAuthHandler(authSvc, cfg.AllowSignup, cfg.IsDevelopment())
   ├─ card.NewService(tcgdex.New()) → api.NewCardHandler
   ├─ deck.NewService(sqlitedb.NewDeckRepository(db), cardSvc) → api.NewDeckHandler
-  ├─ if cfg.DevUser: authSvc.EnsureUser → authHandler.SetDevUser → devseed.Seed (if cfg.DevCatalog)
+  ├─ authHandler.OnSignup → sampledecks.Seed  # every new account gets the sample decks
+  ├─ if cfg.DevUser: authSvc.EnsureUser → authHandler.SetDevUser → sampledecks.Seed
   ├─ go cleanupSessions(ctx, authSvc)      # hourly expired-session purge
   └─ server.NewRouter(authSvc, authHandler, deckHandler, cardHandler) → server.New().Start()
 ```
@@ -93,11 +95,11 @@ internal/
     auth.go                          # User, Session, errors, WithUser/UserFrom
     service.go                       # Signup, Login, Logout, Authenticate, Repository
   card/                              # Card domain (proxies TCGdex)
-  config/config.go                   # PORT, DATABASE_PATH, ENV, ALLOW_SIGNUP, DEV_USER, DEV_CATALOG
+  config/config.go                   # PORT, DATABASE_PATH, ENV, ALLOW_SIGNUP, DEV_USER
   deck/                              # Deck domain
     deck.go                          # Deck, CardEntry, Section, ErrNotFound
     service.go                       # Service + Repository (all methods take userID)
-  devseed/devseed.go                 # Sample decks for the dev user (reads the catalog from disk)
+  sampledecks/                       # Sample decks for new accounts and the dev user (decks.json, embedded; make samples)
   format/                            # DeckFormatter + ptcglive/, limitless/
   repository/
     db.go                            # Open (DSN pragmas), Migrate (checksummed runner)
@@ -158,7 +160,7 @@ All foreign keys `ON DELETE CASCADE`.
 ## API Routes
 
 **Public**
-- `POST /api/auth/signup` `{email, password}` → 201 `{user}` + cookie (403 if `ALLOW_SIGNUP=false`, 409 if email taken, 400 on validation)
+- `POST /api/auth/signup` `{email, password}` → 201 `{user}` + cookie; the account starts with the sample decks (403 if `ALLOW_SIGNUP=false`, 409 if email taken, 400 on validation)
 - `POST /api/auth/login` `{email, password}` → 200 `{user}` + cookie, 401 on bad credentials
 - `POST /api/auth/logout` → 204, clears cookie
 - `GET /api/auth/me` → 200 `{user | null, allowSignup}` (never 401); with `DEV_USER` set, a visitor without a live session is logged in as that user (a live session for any account is kept)
@@ -176,10 +178,10 @@ All foreign keys `ON DELETE CASCADE`.
 Standard library `testing` only, with fakes over mocks. `make test` runs with `-race`.
 
 - `internal/auth/service_test.go`: service against a fake repository (bcrypt at `MinCost`, injectable clock)
-- `internal/server/router_test.go`: the real router over a temp SQLite DB with cookie-jar clients and an offline `fakeTCGdex`; covers auth, dev auto-login, isolation between users, deck covers, import card resolution, and the SPA fallback
+- `internal/server/router_test.go`: the real router over a temp SQLite DB with cookie-jar clients and an offline `fakeTCGdex`; covers auth, dev auto-login, sample decks on signup, isolation between users, deck covers, import card resolution, and the SPA fallback
 - `internal/card/service_test.go`: `Resolve` ID candidates and Pocket filtering against a fake TCGdex; `pkg/tcgdex/client_test.go`: the client against `httptest`
 - `internal/config/config_test.go`: dev settings are off by default and cleared outside development
-- `internal/devseed/devseed_test.go`: seeds the real fixture decks into a temp SQLite DB, offline; never adds to existing decks; bad input saves nothing
+- `internal/sampledecks/sampledecks_test.go`: seeds the embedded sample decks into a temp SQLite DB, offline (60 cards and two Pokémon covers each); never adds to existing decks; bad input fails before anything is saved. `web/src/game/catalog/samples.test.ts` checks every sample deck still resolves in the catalog
 - `internal/repository/db_test.go`: migration runner, pragma-per-connection, pre-runner schema replacement
 - `internal/format/*/parser_test.go`: import + roundtrip per format
 - `web/src/components/game/*.test.ts`: the table's pure helpers (perspective, targets with a reachability check over fuzzed games, prompt placement, state diffs)
@@ -216,8 +218,7 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 | `DATABASE_PATH` | `poketools.db` | `/data/poketools.db` on Fly |
 | `ENV` | `development` | anything else turns on `Secure` cookies |
 | `ALLOW_SIGNUP` | `true` | `false` closes registration (403) |
-| `DEV_USER` | empty | Auto-login email, set by `make dev` (`dev@poketools.local`); ignored unless `ENV=development` |
-| `DEV_CATALOG` | empty | Catalog directory for the dev user's sample decks, set by `make dev`; needs `DEV_USER`, and only used when that user has no decks |
+| `DEV_USER` | empty | Auto-login email, set by `make dev` (`dev@poketools.local`); ignored unless `ENV=development`. Gets the sample decks at startup whenever it has none |
 
 ## Deployment (Fly.io)
 
@@ -229,7 +230,7 @@ App `poketools-k5-rwq`, region `lax`, volume `poketools_data` at `/data`, scale-
 
 `/play?a={deckId}&b={deckId}` plays two of the user's decks against each other, both sides on one screen (hot seat), with every rule and card effect automated. It is frontend-only: no backend state, no migration. It loads as its own chunk. `&seed={n}` (unsigned 32-bit) deals a reproducible first game when none is saved for the pair; New game is always random.
 
-**Card pool.** The 478 distinct cards played at LAIC 2026-27 São Paulo (Limitless tournament 574) and the 8 Standard events after it (585, 584, 583, 582, 581, 580, 579, 578): 3,088 lists. `make catalog` (web/scripts/build-catalog.ts) rebuilds `game/catalog/` from the tournament lists, Limitless card pages (Pokémon text, every international print, Tera rule, CDN image; Ancient / Future / ACE SPEC tags from Limitless search) and TCGdex (trainer and energy text of the exact print, an image for each print from its set listing). Pokémon whose prints overlap are one card, trainers and energy one per name. **Ids are stable**: a card keeps the id it has in the committed `cards.json` (so `defineCard` ids and saved `matchup-*` records stay valid), and the build fails if one disappears (`--accept` overrides), if a card has no image, or if fewer than 30% of trainers have a second print (print discovery broke). Each card's `image` is its own print's TCGdex image, else another print's, else Limitless's; basic energy uses the `swsh` print the server picks. `prints.json` is the main app's copy without rules text: every print key and TCGdex id → `[catalogId, own image]`, plus canonical images and trainer / energy names. Fixture decks stay LAIC-only. Output is committed; `web/scripts/catalog-report.md` lists source differences, image sources and any lost ids. `scripts/fetch-rulings.ts` (from `web/`: `npx vite-node scripts/fetch-rulings.ts -- --dry-run`, then without `--dry-run`) collects the Rulings Compendium rulings for the pool into a gitignored digest, to audit the cards again when the pool changes; it's slow on purpose, and ruling text is never committed (cite `Compendium #id`). `resolveEntry` matches a deck entry by print (PTCG Live promo codes `PR-SV` / `PR-SW` / `PR-ME` read as `SVP` / `SP` / `MEP`), then TCGdex id, then (trainers and energy only) name; a deck with cards outside the pool can't start, and the page names them.
+**Card pool.** The 478 distinct cards played at LAIC 2026-27 São Paulo (Limitless tournament 574) and the 8 Standard events after it (585, 584, 583, 582, 581, 580, 579, 578): 3,088 lists. `make catalog` (web/scripts/build-catalog.ts) rebuilds `game/catalog/` from the tournament lists, Limitless card pages (Pokémon text, every international print, Tera rule, CDN image; Ancient / Future / ACE SPEC tags from Limitless search) and TCGdex (trainer and energy text of the exact print, an image for each print from its set listing). Pokémon whose prints overlap are one card, trainers and energy one per name. **Ids are stable**: a card keeps the id it has in the committed `cards.json` (so `defineCard` ids and saved `matchup-*` records stay valid), and the build fails if one disappears (`--accept` overrides), if a card has no image, or if fewer than 30% of trainers have a second print (print discovery broke). Each card's `image` is its own print's TCGdex image, else another print's, else Limitless's; basic energy uses the `swsh` print the server picks. `prints.json` is the main app's copy without rules text: every print key and TCGdex id → `[catalogId, own image]`, plus canonical images and trainer / energy names. Fixture decks stay LAIC-only. **Sample decks**: every new account (and the dev user) starts with `internal/sampledecks/decks.json`, embedded in the binary: the 36 LAIC fixture decks named `{archetype} (LAIC)`, then the best list of each archetype from Regional Stuttgart (Limitless 586, after the pool's events) that uses only pool cards, named `{archetype} (Stuttgart)`. `make samples` (web/scripts/build-samples.ts, `EVENTS` there) rebuilds it from the committed catalog, with each entry's TCGdex id and the covers the home page would pick, so seeding never looks anything up. Rerun it after `make catalog`. Output is committed; `web/scripts/catalog-report.md` lists source differences, image sources and any lost ids. `scripts/fetch-rulings.ts` (from `web/`: `npx vite-node scripts/fetch-rulings.ts -- --dry-run`, then without `--dry-run`) collects the Rulings Compendium rulings for the pool into a gitignored digest, to audit the cards again when the pool changes; it's slow on purpose, and ruling text is never committed (cite `Compendium #id`). `resolveEntry` matches a deck entry by print (PTCG Live promo codes `PR-SV` / `PR-SW` / `PR-ME` read as `SVP` / `SP` / `MEP`), then TCGdex id, then (trainers and energy only) name; a deck with cards outside the pool can't start, and the page names them.
 
 **Engine (`game/engine/`).** A game is `{seed, decks, steps}`; a step is an action plus the answers to the prompts it raised. Procedures are generators that yield prompts; answering re-runs the step from its checkpoint with one more answer, so state is plain data and undo works per answer. The seeded RNG lives in the state, and every coin result is kept in `state.coins` (display only, for the board's coin widget). `legalActions` enumerates every legal action and `perform` rejects anything else. Judge overrides are steps too. `useGame` saves the record under `matchup-{a}-{b}` and replays it on reload; it's dropped when either deck's contents change or `RULES_VERSION` (`engine/game.ts`) does. **Bump `RULES_VERSION` whenever a rules or card change can make a recorded game replay differently**: an old record may replay without an error and reach another state. `game/saved.ts` does the check.
 

@@ -9,10 +9,10 @@ const SEED = 1
 const OGERPON = 'Cornerstone Mask Ogerpon ex'
 
 test('a turn by click, drag, prompts, undo and reload', async ({ page }) => {
-  const t = await openGame(page, 'Mega Lucario', 'Dragapult', SEED)
+  const t = await openGame(page, 'Mega Lucario (LAIC)', 'Dragapult (LAIC)', SEED)
   await page.getByRole('button', { name: 'Go first' }).click()
   await expect(t.pokemon(OGERPON)).toBeVisible()
-  await expect(t.hand).toHaveAttribute('aria-label', "Mega Lucario's hand, 7 cards")
+  await expect(t.hand).toHaveAttribute('aria-label', "Mega Lucario (LAIC)'s hand, 7 cards")
 
   // Click a card, then its glowing target. Undo takes it back.
   const opening = await t.snapshot()
@@ -51,7 +51,7 @@ test('a turn by click, drag, prompts, undo and reload', async ({ page }) => {
   // The other player sits at the bottom once it's their turn.
   await t.endTurn.click()
   await expect(page.getByText('Turn 2', { exact: true }).first()).toBeVisible()
-  await expect(t.hand).toHaveAttribute('aria-label', /^Dragapult's hand/)
+  await expect(t.hand).toHaveAttribute('aria-label', /^Dragapult \(LAIC\)'s hand/)
 
   const saved = await t.record()
   const board = await t.snapshot()
@@ -67,7 +67,7 @@ test('the same seed deals the same game, another seed does not', async ({ page }
   const deal = async (seed: number) => {
     await page.goto('/')
     await page.evaluate(() => localStorage.clear())
-    const t = await openGame(page, 'Mega Lucario', 'Dragapult', seed)
+    const t = await openGame(page, 'Mega Lucario (LAIC)', 'Dragapult (LAIC)', seed)
     await page.getByRole('button', { name: 'Go first' }).click()
     await expect(t.endTurn).toBeVisible()
     return t.snapshot()

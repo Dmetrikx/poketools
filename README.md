@@ -40,7 +40,7 @@ make build-frontend
 make dev
 ```
 
-Open http://localhost:5173. You're already logged in as `dev@poketools.local`, with 36 sample decks (the simulator's LAIC fixture decks, added whenever that user has no decks at startup). Reloading after **Log out** logs you back in; to use another account, log in or sign up before reloading. `DEV_USER= make dev` turns auto-login and the sample decks off.
+Open http://localhost:5173. You're already logged in as `dev@poketools.local`, with the sample decks every new account starts with (the LAIC fixture decks and the playable lists from Regional Stuttgart, added whenever that user has no decks at startup). Reloading after **Log out** logs you back in; to use another account, log in or sign up before reloading. `DEV_USER= make dev` turns auto-login and the sample decks off.
 
 `make dev` starts both servers concurrently:
 
@@ -66,7 +66,7 @@ poketools/
 │   ├── card/                   # Card domain type + CardService (proxies TCGdex)
 │   ├── config/                 # Env-based config (PORT, DATABASE_PATH, ENV, ALLOW_SIGNUP, DEV_*)
 │   ├── deck/                   # Deck domain types + DeckService (scoped per user)
-│   ├── devseed/                # Sample decks for the dev auto-login user
+│   ├── sampledecks/            # Sample decks for new accounts (embedded decks.json)
 │   ├── format/
 │   │   ├── formatter.go        # DeckFormatter interface
 │   │   ├── ptcglive/           # PTCG Live parser + tests
@@ -141,7 +141,6 @@ The server reads configuration from environment variables. All have sensible def
 | `ENV` | `development` | `development` or `production` (non-development sets `Secure` on the session cookie) |
 | `ALLOW_SIGNUP` | `true` | Set to `false` to close registration |
 | `DEV_USER` | empty | Email to log every visitor in as. Set by `make dev` (`dev@poketools.local`); ignored unless `ENV=development`. Never set it in production |
-| `DEV_CATALOG` | empty | Catalog directory the dev user's sample decks come from. Set by `make dev` (`web/src/game/catalog`); needs `DEV_USER` |
 
 ---
 

@@ -17,6 +17,7 @@ import (
 	"github.com/dariomendez/poketools/internal/deck"
 	"github.com/dariomendez/poketools/internal/repository"
 	sqlitedb "github.com/dariomendez/poketools/internal/repository/sqlite"
+	"github.com/dariomendez/poketools/internal/sampledecks"
 	"github.com/dariomendez/poketools/pkg/tcgdex"
 )
 
@@ -49,7 +50,7 @@ func (fakeTCGdex) SeriesSetIDs(context.Context, string) ([]string, error) {
 // offline TCGdex so tests never touch the network. Each setup func runs
 // before the server starts.
 func newTestServer(
-	t *testing.T, allowSignup bool, setup ...func(*auth.Service, *api.AuthHandler),
+	t *testing.T, allowSignup bool, setup ...func(*auth.Service, *api.AuthHandler, *deck.Service),
 ) *httptest.Server {
 	t.Helper()
 	db, err := repository.Open(filepath.Join(t.TempDir(), "test.db"))
@@ -64,13 +65,14 @@ func newTestServer(
 	authSvc := auth.NewService(sqlitedb.NewUserRepository(db))
 	cardSvc := card.NewService(fakeTCGdex{})
 	authHandler := api.NewAuthHandler(authSvc, allowSignup, true)
+	deckSvc := deck.NewService(sqlitedb.NewDeckRepository(db), cardSvc)
 	for _, f := range setup {
-		f(authSvc, authHandler)
+		f(authSvc, authHandler, deckSvc)
 	}
 	router := NewRouter(
 		authSvc,
 		authHandler,
-		api.NewDeckHandler(deck.NewService(sqlitedb.NewDeckRepository(db), cardSvc)),
+		api.NewDeckHandler(deckSvc),
 		api.NewCardHandler(cardSvc),
 	)
 	srv := httptest.NewServer(router)
@@ -171,7 +173,7 @@ func TestAPI_SessionLifecycle(t *testing.T) {
 
 func TestAPI_DevAutoLogin(t *testing.T) {
 	const devEmail = "dev@poketools.local"
-	srv := newTestServer(t, true, func(svc *auth.Service, h *api.AuthHandler) {
+	srv := newTestServer(t, true, func(svc *auth.Service, h *api.AuthHandler, _ *deck.Service) {
 		u, err := svc.EnsureUser(context.Background(), devEmail)
 		if err != nil {
 			t.Fatalf("EnsureUser: %v", err)
@@ -214,6 +216,52 @@ func TestAPI_DevAutoLogin(t *testing.T) {
 	ash := newClient(t, srv)
 	ash.signup("ash@example.com")
 	expectUser(ash, "ash@example.com")
+}
+
+// New accounts start with the sample decks, wired as in main; logging in
+// again adds none, and other accounts don't see them.
+func TestAPI_SignupGetsSampleDecks(t *testing.T) {
+	srv := newTestServer(t, true, func(_ *auth.Service, h *api.AuthHandler, decks *deck.Service) {
+		h.OnSignup(func(ctx context.Context, u *auth.User) {
+			if _, err := sampledecks.Seed(ctx, decks, u.ID); err != nil {
+				t.Errorf("Seed: %v", err)
+			}
+		})
+	})
+	want := sampledecks.Count()
+	listDecks := func(c *client) []deck.Deck {
+		t.Helper()
+		var decks []deck.Deck
+		if code := c.do("GET", "/api/decks", nil, &decks); code != http.StatusOK {
+			t.Fatalf("GET /api/decks: status %d", code)
+		}
+		return decks
+	}
+
+	ash := newClient(t, srv)
+	ash.signup("ash@example.com")
+	decks := listDecks(ash)
+	if len(decks) != want {
+		t.Fatalf("ash has %d decks after signup, want %d", len(decks), want)
+	}
+	if code := ash.do("DELETE", "/api/decks/"+decks[0].ID, nil, nil); code != http.StatusNoContent {
+		t.Fatalf("DELETE deck: status %d", code)
+	}
+	ash.do("POST", "/api/auth/logout", nil, nil)
+	if code := ash.do("POST", "/api/auth/login", map[string]string{
+		"email": "ash@example.com", "password": "pikachu123",
+	}, nil); code != http.StatusOK {
+		t.Fatalf("login: status %d", code)
+	}
+	if n := len(listDecks(ash)); n != want-1 {
+		t.Errorf("ash has %d decks after logging in again, want %d", n, want-1)
+	}
+
+	misty := newClient(t, srv)
+	misty.signup("misty@example.com")
+	if n := len(listDecks(misty)); n != want {
+		t.Errorf("misty has %d decks after signup, want %d", n, want)
+	}
 }
 
 func TestAPI_SignupClosed(t *testing.T) {

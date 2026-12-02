@@ -61,7 +61,7 @@ async function act(t: Table) {
 // offers. The guard fixture fails it on any console error.
 test(`${INPUTS} inputs through the table never get stuck or break a rule`, async ({ page }) => {
   test.setTimeout(60_000)
-  const t = await openGame(page, 'Mega Lucario', 'Dragapult', 7)
+  const t = await openGame(page, 'Mega Lucario (LAIC)', 'Dragapult (LAIC)', 7)
   const over = page.getByRole('dialog', { name: 'Game over' })
   for (let i = 0; i < INPUTS && !await over.count(); i++) {
     const before = await t.record()
