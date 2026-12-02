@@ -1,8 +1,10 @@
 // Scenario tests for the cards that entered the pool from the Standard
-// events after LAIC (5+ lists): Pokémon and trainers.
+// events after LAIC (5+ lists), and the rarer ones played at Regional
+// Stuttgart: Pokémon and trainers.
 
 import { describe, expect, it } from 'vitest'
 import { thisTurn } from '../../engine/rules'
+import { reaches } from '../../effects/ops'
 import type { GameState } from '../../engine/types'
 import { E, type Picker, answers, can, canPlay, db, drive, greedy, ids, play, setup, uid } from '../testkit'
 
@@ -14,6 +16,7 @@ const BRONZOR = 'TEF-68', BRONZONG = 'TEF-69'
 const WOOLOO = 'JTG-135', DUBWOOL = 'JTG-136'
 const CHARCADET = 'SSP-32', CERULEDGE = 'SSP-36'
 const F = 'MEE-14'
+const PIKACHU = 'SSP-57', ABSOL = 'MEG-86', ZACIAN = 'JTG-111'
 
 const act = (s: GameState, name: string, pick = answers()) => drive(s, { type: 'attack', attack: name }, pick)
 const end = (s: GameState) => drive(s, { type: 'endTurn' })
@@ -260,7 +263,6 @@ describe('post-LAIC trainers', () => {
 })
 
 describe('Stuttgart cards (fewer than 5 lists)', () => {
-  const PIKACHU = 'SSP-57', ABSOL = 'MEG-86', ZACIAN = 'JTG-111'
   const took = (s: GameState, n: number) => s.log.some(l => l.text.endsWith(`takes ${n} damage.`))
 
   it("Joltik attaches up to 2 Basic {G} and up to 2 Basic {L} Energy from the deck", () => {
@@ -355,5 +357,172 @@ describe('Stuttgart cards (fewer than 5 lists)', () => {
       outcomes.add(String(heads))
     }
     expect(outcomes.size).toBe(2)
+  })
+
+  it('Galvantula ex does 110 more to a Pokémon ex, and Fulgurite discards its Energy and locks Items', () => {
+    const web = (def: string) => act(setup({ p0: { active: { card: 'SCR-51', under: ['SCR-50'], energy: [E.L, E.W] } }, p1: { active: def, bench: [GOLDEEN] } }), 'Charged Web')
+    expect([web('TWM-16').players[1].active!.damage, web(ABSOL).players[1].active!.damage]).toEqual([110, 220])
+    const s = act(setup({ p0: { active: { card: 'SCR-51', under: ['SCR-50'], energy: [E.G, E.L, F] } }, p1: { active: KANGASKHAN, hand: ['SSP-189'] } }), 'Fulgurite')
+    expect([s.players[1].active!.damage, s.players[0].active!.energy.length]).toEqual([180, 0])
+    expect(canPlay(s, 'SSP-189')).toBe(false)
+  })
+
+  it("Galvantula ex on the Bench takes no attack damage (the Tera rule)", () => {
+    const s = act(setup({ turnPlayer: 1, p0: { active: GOLDEEN, bench: [{ card: 'SCR-51', under: ['SCR-50'] }] }, p1: { active: { card: ZACIAN, energy: [E.M] } } }), 'Insta-Strike')
+    expect(s.players[0].bench[0].damage).toBe(0)
+  })
+
+  it("Ethan's Pichu draws a card", () => {
+    const s = act(setup({ p0: { active: { card: 'DRI-71', energy: [E.L] } }, p1: { active: KANGASKHAN } }), 'Zapping Draw')
+    expect([s.players[1].active!.damage, s.players[0].hand.length]).toEqual([30, 1])
+  })
+
+  it('Feebas switches itself with a Benched Pokémon', () => {
+    const s = act(setup({ p0: { active: { card: 'SSP-41', energy: [E.W] }, bench: [GOLDEEN] }, p1: { active: GOLDEEN } }), 'Leap Out')
+    expect(ids(s, [s.players[0].active!.stack[0], s.players[0].bench[0].stack[0]])).toEqual([GOLDEEN, 'SSP-41'])
+  })
+
+  it("Milotic ex takes no damage from Tera Pokémon's attacks, and Hypno Splash puts the Defending Pokémon to sleep", () => {
+    const milotic = { card: 'SSP-42', under: ['SSP-41'] }
+    const tera = act(setup({ turnPlayer: 1, p0: { active: milotic }, p1: { active: { card: PIKACHU, energy: [E.G, E.L, E.M] } } }), 'Topaz Bolt')
+    expect(tera.players[0].active!.damage).toBe(0)
+    const plain = act(setup({ turnPlayer: 1, p0: { active: milotic }, p1: { active: { card: '30C-84', energy: [F, F, F, F] } } }), 'Mega Punch')
+    expect(plain.players[0].active!.damage).toBe(180)
+    const s = act(setup({ p0: { active: { ...milotic, energy: [E.W, E.W, E.W] } }, p1: { active: KANGASKHAN } }), 'Hypno Splash')
+    expect([s.players[1].active!.damage, s.players[1].active!.rotation]).toEqual([160, 'asleep'])
+  })
+
+  it('Sparkling Scales also stops the effects of a Tera Pokémon\'s attacks', () => {
+    // Fulgurite's Item lock isn't on Milotic: check an effect on it instead, through the engine's reach.
+    const s = setup({ turnPlayer: 1, p0: { active: { card: 'SSP-42', under: ['SSP-41'] } }, p1: { active: { card: PIKACHU, energy: [E.G, E.L, E.M] } } })
+    expect(reaches({ s, db, me: 1, opp: 0, self: s.players[1].active!, card: null, effect: 'attack' }, s.players[0].active!)).toBe(false)
+    expect(reaches({ s, db, me: 1, opp: 0, self: s.players[1].active!, card: null, effect: 'trainer' }, s.players[0].active!)).toBe(true)
+  })
+
+  it('Wimpod has no Retreat Cost while the opponent has a Pokémon ex in play', () => {
+    const retreat = (def: string) => { const s = setup({ p0: { active: 'DLR-10', bench: [GOLDEEN] }, p1: { active: def } }); return can(s, { type: 'retreat', to: s.players[0].bench[0].id, discard: [] }) }
+    expect([retreat(KANGASKHAN), retreat(GOLDEEN)]).toEqual([true, false])
+  })
+
+  it('Mega Golisopod ex does 160 more to a damaged Pokémon, and Quadruple Hold stops it retreating', () => {
+    const blow = (damage: number) => act(setup({ p0: { active: { card: 'DLR-11', under: ['DLR-10'], energy: [E.G] } }, p1: { active: { card: KANGASKHAN, damage } } }), 'Finishing Blow').players[1].active!.damage
+    expect([blow(0), blow(10)]).toEqual([60, 10 + 220])
+    const s = act(setup({ p0: { active: { card: 'DLR-11', under: ['DLR-10'], energy: [E.G, E.G, E.G] } }, p1: { active: { card: KANGASKHAN, energy: [E.W, E.W, E.W] }, bench: [GOLDEEN] } }), 'Quadruple Hold')
+    expect(can(s, { type: 'retreat', to: s.players[1].bench[0].id, discard: s.players[1].active!.energy })).toBe(false)
+  })
+
+  it('Purrloin finds up to 3 {D} Pokémon', () => {
+    const s = act(setup({ p0: { active: { card: 'WHT-55', energy: [E.D] }, deck: [ABSOL, GOLDEEN, 'WHT-55', ABSOL, ABSOL] }, p1: { active: GOLDEEN } }), 'Invite Evil')
+    expect(hand(s).sort()).toEqual([ABSOL, ABSOL, 'WHT-55'].sort())
+  })
+
+  it('Orthworm ex puts 2 damage counters on its attacker per {M} Energy attached', () => {
+    const s = act(setup({ turnPlayer: 1, p0: { active: { card: 'SCR-110', energy: [E.M, E.M, E.W] } }, p1: { active: { card: GOLDEEN, energy: [E.W, E.W] } } }), 'Pierce')
+    expect([s.players[0].active!.damage, s.players[1].active!.damage]).toEqual([30, 40])
+  })
+
+  it('Orthworm ex stops the Defending Pokémon retreating with Rock Tomb', () => {
+    const s = act(setup({ p0: { active: { card: 'SCR-110', energy: [E.M, E.M, E.M, E.M] } }, p1: { active: { card: KANGASKHAN, energy: [E.W, E.W, E.W] }, bench: [GOLDEEN] } }), 'Rock Tomb')
+    expect(can(s, { type: 'retreat', to: s.players[1].bench[0].id, discard: s.players[1].active!.energy })).toBe(false)
+  })
+
+  it("Numel and Heatran in the Active Spot Burn the Pokémon that damages them", () => {
+    for (const card of ['ASC-27', 'TWM-123']) {
+      const hit = (active: boolean) => {
+        const p0 = active ? { active: card, bench: [GOLDEEN] } : { active: GOLDEEN, bench: [card] }
+        return act(setup({ turnPlayer: 1, p0, p1: { active: { card: GOLDEEN, energy: [E.W, E.W] } } }), 'Pierce').players[1].active!.burned
+      }
+      expect([hit(true), hit(false)], card).toEqual([true, false])
+    }
+  })
+
+  it('Mega Camerupt ex and Camerupt hit harder (or only) against a Burned Pokémon, and discard 2 Energy', () => {
+    const at = (card: string, attack: string, burned: boolean) =>
+      act(setup({ p0: { active: { card, under: ['ASC-27'], energy: [E.R] } }, p1: { active: { card: KANGASKHAN, burned } } }), attack).players[1].active!.damage
+    // A Burned defender also takes 20 at the Pokémon Checkup after the attack.
+    expect([at('MEG-22', 'Roasting Heat', false), at('MEG-22', 'Roasting Heat', true)]).toEqual([80, 240 + 20])
+    expect([at('ASC-28', 'Roasting Burn', false), at('ASC-28', 'Roasting Burn', true)]).toEqual([0, 110 + 20])
+    for (const [card, attack] of [['MEG-22', 'Volcanic Meteor'], ['ASC-28', 'Power Stomp']]) {
+      const s = act(setup({ p0: { active: { card, under: ['ASC-27'], energy: [E.R, E.R, E.R, E.R, E.R] } }, p1: { active: KANGASKHAN, bench: [GOLDEEN] } }), attack)
+      expect(s.players[0].active!.energy, card).toHaveLength(3)
+    }
+  })
+
+  it('Frogadier (TWM) Paralyzes on heads', () => {
+    const outcomes = new Set<string | null>()
+    for (let seed = 1; seed < 20; seed++) {
+      const s = act(setup({ seed, p0: { active: { card: 'TWM-57', under: ['CRI-20'], energy: [E.W] } }, p1: { active: KANGASKHAN } }), 'Numbing Water')
+      const d = s.players[1].active!
+      expect(d.rotation).toBe(s.coins[s.coins.length - 1] ? 'paralyzed' : null)
+      outcomes.add(d.rotation)
+    }
+    expect(outcomes.size).toBe(2)
+  })
+
+  it("Dragonair finds an Evolution Pokémon once it has Energy", () => {
+    const spec = (energy: string[]) => setup({ p0: { active: { card: 'ASC-151', under: ['ASC-150'], energy }, deck: [GOLDEEN, 'ASC-152'] }, p1: { active: GOLDEEN } })
+    const use = (s: GameState) => ({ type: 'useAbility' as const, source: s.players[0].active!.id, ability: 'Evolutionary Guidance' })
+    expect(can(spec([]), use(spec([])))).toBe(false)
+    const s = spec([E.W])
+    expect(hand(drive(s, use(s)))).toEqual(['ASC-152'])
+  })
+
+  it('Mega Dragonite ex switches the Active with Sky Transport, and Ryuno Glide discards 2 Energy', () => {
+    let s = setup({ p0: { active: GOLDEEN, bench: [{ card: 'ASC-152', under: ['ASC-150', 'ASC-151'], energy: [E.W, E.L, E.L] }] }, p1: { active: GOLDEEN, bench: [GOLDEEN] } })
+    s = drive(s, { type: 'useAbility', source: s.players[0].bench[0].id, ability: 'Sky Transport' })
+    expect(ids(s, [s.players[0].active!.stack[2]])).toEqual(['ASC-152'])
+    s = act(s, 'Ryuno Glide')
+    expect(s.players[0].active!.energy).toHaveLength(1)
+  })
+
+  it('Totodile stops the Defending Pokémon retreating', () => {
+    const s = act(setup({ p0: { active: { card: 'TEF-39', energy: [E.W] } }, p1: { active: { card: GOLDEEN, energy: [E.W] }, bench: [GOLDEEN] } }), 'Big Bite')
+    expect(can(s, { type: 'retreat', to: s.players[1].bench[0].id, discard: s.players[1].active!.energy })).toBe(false)
+  })
+
+  it('Zekrom does 80 more with {R} Energy attached', () => {
+    const at = (third: string) => act(setup({ p0: { active: { card: '30C-56', energy: [E.L, E.W, third] } }, p1: { active: KANGASKHAN } }), 'Nitro Thunder').players[1].active!.damage
+    expect([at(E.W), at(E.R)]).toEqual([80, 160])
+  })
+})
+
+describe('Stuttgart trainers (fewer than 5 lists)', () => {
+  const TRENCH_L = 'DLR-98', TRENCH_R = 'DLR-99'
+
+  it('Lacey shuffles the hand away and draws 4, or 8 against 3 or fewer Prizes', () => {
+    const lacey = (prizes: number) => play(setup({ p0: { active: GOLDEEN, hand: ['SCR-139', E.W, E.W] }, p1: { active: GOLDEEN, prizes } }), 'SCR-139').players[0].hand.length
+    expect([lacey(4), lacey(3)]).toEqual([4, 8])
+  })
+
+  it("Custom Vest: 60 less from the opponent's Mega Evolution Pokémon ex, unless the holder is one", () => {
+    const claw = (def: { card: string; tools?: string[] }) => act(setup({ p0: { active: { card: 'MEG-86', energy: [E.D, E.D, E.D] } }, p1: { active: def, bench: [GOLDEEN] } }), 'Claw of Darkness').players[1].active!.damage
+    expect([claw({ card: 'TWM-16', tools: ['DLR-91'] }), claw({ card: KANGASKHAN, tools: ['DLR-91'] }), claw({ card: KANGASKHAN })]).toEqual([140, 200, 200])
+  })
+
+  it('Deluxe Bomb puts 12 counters on the attacker of its Active holder, then is discarded', () => {
+    const bomb = (active: boolean) => {
+      const holder = { card: KANGASKHAN, tools: ['SCR-134'] }
+      const p0 = active ? { active: holder, bench: [GOLDEEN] } : { active: GOLDEEN, bench: [holder] }
+      return act(setup({ turnPlayer: 1, p0, p1: { active: { card: ZACIAN, energy: [E.M] } } }), 'Insta-Strike')
+    }
+    const s = bomb(true)
+    expect(s.players[1].active!.damage).toBe(120)
+    expect(s.players[0].active!.tools).toHaveLength(0)
+    expect(ids(s, s.players[0].discard)).toContain('SCR-134')
+    expect(bomb(false).players[1].active!.damage).toBe(0)
+  })
+
+  it('Legendary Trench doubles every heal, still capped by the damage', () => {
+    const potion = (damage: number, stadium?: [string, string]) =>
+      play(setup({ stadium, p0: { active: { card: KANGASKHAN, damage, energy: [E.W] }, hand: ['JTG-158'] }, p1: { active: GOLDEEN } }), 'JTG-158').players[0].active!.damage
+    expect([potion(200), potion(200, [TRENCH_L, TRENCH_R]), potion(100, [TRENCH_L, TRENCH_R])]).toEqual([140, 80, 0])
+  })
+
+  it('Legendary Trench is played and leaves play as one Stadium', () => {
+    let s = play(setup({ p0: { active: GOLDEEN, hand: [TRENCH_R, TRENCH_L, 'MEG-127'] }, p1: { active: GOLDEEN } }), TRENCH_R)
+    expect(ids(s, [s.stadium!, s.stadiumHalf!])).toEqual([TRENCH_L, TRENCH_R])
+    s = play(end(end(s)), 'MEG-127')
+    expect([ids(s, [s.stadium!]), s.stadiumHalf]).toEqual([['MEG-127'], null])
+    expect(ids(s, s.players[0].discard).sort()).toEqual([TRENCH_L, TRENCH_R].sort())
   })
 })

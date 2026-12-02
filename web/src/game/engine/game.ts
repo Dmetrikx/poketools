@@ -8,7 +8,7 @@ import type { Action, Answer, Ctx, Db, GameState, PlayerId, PlayerState, Prompt 
  * another version are dropped: one might replay without an error and still
  * end up in a different state.
  */
-export const RULES_VERSION = 5
+export const RULES_VERSION = 6
 
 /**
  * One player input and the answers to every prompt it raised. A game is a

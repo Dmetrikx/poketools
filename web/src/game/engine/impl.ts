@@ -131,6 +131,8 @@ export interface Modifier {
   canAttack?(src: Source, ctx: Ctx, slot: Slot, attack: CatalogAttack): boolean
   canRetreat?(src: Source, ctx: Ctx, slot: Slot): boolean
   canHeal?(src: Source, ctx: Ctx, slot: Slot): boolean
+  /** Rewrites how much damage a heal removes (applied in source order; still capped by the damage on it). */
+  healAmount?(src: Source, ctx: Ctx, slot: Slot, amount: number): number
   /** False keeps this Special Condition off the Pokémon (and removes it). */
   canHaveCondition?(src: Source, ctx: Ctx, slot: Slot, condition: Condition): boolean
   /** False stops damage counters moving between Pokémon. */

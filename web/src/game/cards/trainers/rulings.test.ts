@@ -208,3 +208,15 @@ describe('Quaking Fist', () => {
     expect(outcomes.size).toBe(2)
   })
 })
+
+describe('Deluxe Bomb', () => {
+  it('Compendium #2028: the Bomb on a Pokémon Knocked Out for the last Prize still Knocks Out the attacker for its own last Prize', () => {
+    const s = drive(setup({
+      turnPlayer: 1,
+      p0: { active: { card: GOLDEEN, damage: 50, tools: ['SCR-134'] }, bench: [GOLDEEN], prizes: 1 },
+      p1: { active: { card: GOLDEEN, damage: 60, energy: [E.W, E.W] }, bench: [GOLDEEN], prizes: 1 },
+    }), { type: 'attack', attack: 'Pierce' }, answers())
+    expect(s.players.map(pl => pl.prizes.length)).toEqual([0, 0])
+    expect(s.winner).toBe('draw')
+  })
+})

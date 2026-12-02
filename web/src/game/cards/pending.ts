@@ -1,8 +1,10 @@
 // Card effects in the catalog that the simulator doesn't run yet, each
 // classified into the primitives it needs (taxonomy.ts). Policy: a card
 // played in 5+ lists across the catalog tournaments is implemented; rarer
-// cards may wait here. A deck with a pending card can still start a matchup
-// (MatchupSetup lists them). Implement one, then run
+// cards may wait here, except those in a sample deck (samples.test.ts).
+// Every card played at Regional Stuttgart is implemented as well. A deck
+// with a pending card can still start a matchup (MatchupSetup lists them).
+// Implement one, then run
 // `npx vite-node scripts/prune-pending.ts` from web/.
 
 import type { EffectKey } from './effectKeys'
@@ -88,7 +90,6 @@ export const pending: Record<EffectKey, Primitive[]> = {
   // Great Haul Net (1 list)
   "CRI-78#text": ["discardToDeck"],
   // Heatran (2 lists)
-  "TWM-123#ability:Incandescent Body": ["applyCondition", "onDamagedByAttack"],
   "TWM-123#attack:Steel Burst": ["discardEnergy", "scaleDamage"],
   // Hoothoot (1 list)
   "TEF-126#attack:Silent Wing": ["revealHand"],

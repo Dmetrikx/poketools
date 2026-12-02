@@ -4,7 +4,7 @@ import { runStep } from '../engine/game'
 import type { CardImpl, MarkerImpl } from '../engine/impl'
 import { attack, dbFrom, energy, implsFrom, pokemon, scenario, trainer } from '../engine/testing'
 import type { Action, Answer, GameState } from '../engine/types'
-import { addMarker, applyCondition, discardAttached, sel } from './index'
+import { addMarker, applyCondition, discardAttached, heal, sel } from './index'
 
 const FIRE = energy('Fire')
 const cards = [
@@ -15,7 +15,7 @@ const cards = [
   pokemon('Jolt', { name: 'Jolt ex', subtype: 'Stage 1', evolveFrom: 'Eevee', hp: 280, types: ['Lightning'], tags: ['ex'], attacks: [] }),
   pokemon('Toxic', { name: 'Toxic', hp: 100, types: ['Darkness'], abilities: [{ name: 'More Poison', text: '' }], attacks: [] }),
   pokemon('Mon', { name: 'Mon', hp: 60, types: ['Colorless'], attacks: [] }),
-  trainer('Item', 'Item'), trainer('Sup', 'Supporter'), trainer('Mist', 'Tool'), trainer('Fest', 'Stadium'), trainer('Zone', 'Stadium'), trainer('Igni', 'Tool'),
+  trainer('Item', 'Item'), trainer('Sup', 'Supporter'), trainer('Potion', 'Item'), trainer('Spring', 'Stadium'), trainer('Mist', 'Tool'), trainer('Fest', 'Stadium'), trainer('Zone', 'Stadium'), trainer('Igni', 'Tool'),
 ]
 
 const impls: Record<string, CardImpl> = {
@@ -27,6 +27,8 @@ const impls: Record<string, CardImpl> = {
     },
   },
   Item: { trainer: { *play() {} } },
+  Potion: { trainer: { *play(x) { heal(x, x.s.players[x.me].active!, 30) } } },
+  Spring: { trainer: { modifiers: { healAmount: (_s, _c, _slot, n) => n * 2 } } },
   Sup: { trainer: { *play(x) { x.s.players[x.me].hand.push(...x.s.players[x.me].deck.splice(0, 1)) } } },
   Mist: { trainer: { modifiers: { preventEffect: (src, _c, r) => r.target.id === src.slot?.id && r.from === 'attack' && r.by !== src.player } } },
   Fest: { trainer: { modifiers: { canHaveCondition: (_s, _ctx, slot) => slot.energy.length === 0 } } },
@@ -106,5 +108,13 @@ describe('modifier hooks', () => {
     expect(s.players[1].hand).toHaveLength(handBefore - 1)
     expect(s.players[1].discard).toContain(sup)
     expect(s.players[1].flags.supporterPlayed).toBe(true)
+  })
+
+  it('a Stadium can change how much a heal removes, never more than the damage', () => {
+    const healed = (damage: number, stadium?: string) => {
+      const s = scenario({ filler: FIRE.id, stadium, p0: { active: { card: 'D', damage }, hand: ['Potion'] }, p1: { active: 'A' } })
+      return run(s, { type: 'playTrainer', card: s.players[0].hand[0] }).players[0].active!.damage
+    }
+    expect([healed(80), healed(80, 'Spring'), healed(50, 'Spring')]).toEqual([50, 20, 0])
   })
 })

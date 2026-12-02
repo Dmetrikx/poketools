@@ -105,6 +105,13 @@ defineCard('TWM-106', { attacks: {
 defineCard('CRI-20', { attacks: { *Collect(a) { draw(a, 1) } } })
 defineCard('CRI-21', { attacks: { *'Summoning Jutsu'(a) { yield* searchToHand(a, { filter: sel.pokemon, max: 3, title: 'Choose up to 3 Pokémon' }) } } })
 
+// Frogadier (TWM) — Numbing Water: Flip a coin. If heads, your opponent's Active Pokémon is now Paralyzed.
+defineCard('TWM-57', { attacks: { *'Numbing Water'(a) {
+  damageActive(a, a.base)
+  const d = active(a, a.opp)
+  if (flip(a) && d) applyCondition(a, d, 'paralyzed')
+} } })
+
 // Mega Froslass ex — Resentful Refrain: 50 damage for each card in your opponent's hand. Absolute
 // Snow: Your opponent's Active Pokémon is now Asleep.
 defineCard('ASC-47', { attacks: {
