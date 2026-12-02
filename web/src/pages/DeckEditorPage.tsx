@@ -1,14 +1,14 @@
-import { useState, useEffect } from 'react'
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
 import { useDeck } from '@/hooks/useDeck'
 import { useCardImages, imageKey } from '@/hooks/useCardImages'
 import { useDeckCovers } from '@/hooks/useDeckCovers'
+import { useTitle } from '@/hooks/useTitle'
 import CardSearch from '@/components/card/CardSearch'
 import SectionGroup from '@/components/deck/SectionGroup'
 import DeckGalleryView from '@/components/deck/DeckGalleryView'
 import DeckCover from '@/components/deck/DeckCover'
 import CoverPickerModal from '@/components/deck/CoverPickerModal'
-import PracticeHandModal from '@/components/practice/PracticeHandModal'
 import type { CardBrief } from '@/types/card'
 import type { CardEntry, Section } from '@/types/deck'
 import styles from './DeckEditorPage.module.css'
@@ -19,25 +19,18 @@ type ViewMode = 'list' | 'gallery'
 export default function DeckEditorPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
   const { deck, loading, error, addEntry, updateEntry, updateEntryArt, deleteEntry } = useDeck(id!)
 
   const [viewMode, setViewMode] = useState<ViewMode>('gallery')
-  // ?draw=1 (from a deck tile's Test draw button) opens straight into a draw.
-  const [showPractice, setShowPractice] = useState(searchParams.get('draw') === '1')
   const [coverSlot, setCoverSlot] = useState<number | null>(null)
   // On phones the search collapses behind a toggle; desktop always shows it.
   const [searchOpen, setSearchOpen] = useState(false)
-
-  useEffect(() => {
-    if (searchParams.has('draw')) setSearchParams({}, { replace: true })
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // Always call hooks before early returns
   const entries = deck?.entries ?? []
   const [imageMap, overrideImage] = useCardImages(entries)
   const { covers, loading: coversLoading, chooseCover } = useDeckCovers(id!, deck ? deck.covers : undefined, deck ? entries : undefined)
+  useTitle(deck?.name)
 
   if (loading) return <p className={styles.status}>Loading deck…</p>
   if (error) return <p className={styles.error}>{error}</p>
@@ -125,11 +118,11 @@ export default function DeckEditorPage() {
           </div>
           <div className={styles.actions}>
             <button
-              className={styles.drawBtn}
-              onClick={() => setShowPractice(true)}
+              className={styles.playBtn}
+              onClick={() => navigate(`/play?a=${deck.id}`)}
               disabled={entries.length === 0}
             >
-              Test draw
+              Play
             </button>
             <div className={styles.viewToggle}>
               <button
@@ -176,10 +169,6 @@ export default function DeckEditorPage() {
         </div>
 
       </div>
-
-      {showPractice && entries.length > 0 && (
-        <PracticeHandModal deck={deck} imageMap={imageMap} onClose={() => setShowPractice(false)} />
-      )}
 
       {coverSlot !== null && (
         <CoverPickerModal

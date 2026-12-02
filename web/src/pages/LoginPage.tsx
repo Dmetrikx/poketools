@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTitle } from '@/hooks/useTitle'
 import styles from './LoginPage.module.css'
 
 interface Props {
@@ -15,6 +16,7 @@ export default function LoginPage({ allowSignup, onLogin, onSignup }: Props) {
   const [busy, setBusy] = useState(false)
 
   const isSignup = mode === 'signup'
+  useTitle(isSignup ? 'Create account' : 'Sign in')
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -39,7 +41,7 @@ export default function LoginPage({ allowSignup, onLogin, onSignup }: Props) {
       <form className={styles.card} onSubmit={submit}>
         <h1 className={styles.title}>Poketools</h1>
         <p className={styles.subtitle}>
-          {isSignup ? 'Create an account to build and save decks.' : 'Sign in to your decks.'}
+          {isSignup ? 'Create an account to import decks and play matchups.' : 'Sign in to play your decks against each other.'}
         </p>
         <input
           className={styles.input}

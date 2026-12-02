@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { checkAnswer } from '@/game/engine/prompt'
 import type { Prompt } from '@/game/engine/types'
-import { sortCards } from '@/practice/deal'
+import { sortCards } from '@/deck/order'
 import Card from './Card'
 import { answersOnClick, countLine, restOfDeck, toggle, type Placement } from './promptPicks'
 import { useView } from './view'

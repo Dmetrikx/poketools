@@ -26,7 +26,7 @@ curl -s -b <scratchpad>/jar localhost:8080/api/decks | jq -r '.[] | "\(.id) \(.n
 
 ```bash
 make shot URL=/ OUT=<scratchpad>/home.png
-make shot URL='/decks/<id>?draw=1' OUT=<scratchpad>/draw.png ARGS='--viewport 390x844'
+make shot URL='/play?a=<id>' OUT=<scratchpad>/setup.png ARGS='--viewport 390x844'
 make shot URL='/play?a=<id>&b=<id>&seed=1' OUT=<scratchpad>/board.png ARGS="--click 'text=Go first' --wait '[data-slot]'"
 ```
 

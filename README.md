@@ -1,6 +1,6 @@
 # Poketools
 
-A multi-user Pokemon TCG deck tool. Import a decklist (PTCG Live or Limitless) and test draw opening hands, with face-down prizes for prize checking. Decks can also be edited, given custom card art and two cover cards, and played against each other in a full-rules matchup simulator for the cards of LAIC 2026-27 and the Standard events after it.
+A multi-user Pokemon TCG deck tool. Import decklists (PTCG Live or Limitless) and play any two of them against each other in a full-rules matchup simulator for the cards of LAIC 2026-27 and the Standard events after it, both sides on one screen. Decks can also be edited and given custom card art and two cover cards.
 
 ## Stack
 

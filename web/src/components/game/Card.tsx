@@ -1,5 +1,5 @@
 import type { CSSProperties, PointerEvent } from 'react'
-import PlayingCard from '@/components/practice/PlayingCard'
+import PlayingCard from './PlayingCard'
 import { useView } from './view'
 import styles from './Card.module.css'
 
