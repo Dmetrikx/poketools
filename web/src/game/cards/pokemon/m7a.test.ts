@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { legalActions } from '../../engine/actions'
 import { abilityOff } from '../../engine/modifiers'
-import { attackCost, energyAlternatives, retreatCost, weaknessOf } from '../../engine/rules'
+import { attackCost, energyAlternatives, retreatCost, topCard, weaknessOf } from '../../engine/rules'
+import { knockedOutLastTurn } from '../../effects/select'
 import { E, answers, can, db, drive, ids, setup, uid } from '../testkit'
 import type { GameState } from '../../engine/types'
 
@@ -24,6 +25,16 @@ describe('Dragapult engines', () => {
     const after = ability(s, s.players[0].active!.id, 'Flip the Script')
     expect(after.players[0].hand).toHaveLength(3)
     expect(can(after, { type: 'useAbility', source: after.players[0].bench[0].id, ability: 'Flip the Script' })).toBe(false)
+  })
+
+  it('Fezandipiti ex can\'t Flip the Script after a Knock Out in Pokémon Checkup (between turns)', () => {
+    const s = drive(setup({ p0: { active: GOLDEEN }, p1: { active: { card: GOLDEEN, damage: 60, poisoned: true }, bench: ['ASC-142'] } }), { type: 'endTurn' })
+    expect(s.turnPlayer).toBe(1)
+    expect(s.players[1].discard.map(u => s.cards[u].cardId)).toContain(GOLDEEN)
+    const fez = s.players[1].active!
+    expect(topCard(ctx(s), fez).id).toBe('ASC-142')
+    expect(knockedOutLastTurn(ctx(s), 1)).toBe(false)
+    expect(can(s, { type: 'useAbility', source: fez.id, ability: 'Flip the Script' })).toBe(false)
   })
 
   it('Budew stops the opponent playing Items next turn', () => {

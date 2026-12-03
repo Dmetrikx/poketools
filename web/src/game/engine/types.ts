@@ -75,7 +75,8 @@ export interface Marker {
 export interface TurnRecord {
   turn: number
   player: PlayerId
-  knockOuts: { slot: number; owner: PlayerId; cardId: string; byAttack: boolean }[]
+  /** `betweenTurns`: Knocked Out during Pokémon Checkup, so during neither player's turn. */
+  knockOuts: { slot: number; owner: PlayerId; cardId: string; byAttack: boolean; betweenTurns?: boolean }[]
   attacks: { slot: number; name: string }[]
   /** Slot ids moved from the Bench to the Active Spot. */
   movedToActive: number[]
