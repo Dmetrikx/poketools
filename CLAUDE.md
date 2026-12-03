@@ -232,7 +232,7 @@ Standard library `testing` only, with fakes over mocks. `make test` runs with `-
 
 App `poketools-k5-rwq`, region `lax`, volume `poketools_data` at `/data`, scale-to-zero.
 
-**There is exactly one path to production: push to main.** `ci.yml` runs vet, staticcheck, ESLint, build, race tests, the frontend tests, the frontend build, the browser tests and the Docker image build; `fly-deploy.yml` triggers on CI's `workflow_run`, deploys only if CI succeeded, checks out exactly the tested SHA, and passes it as `VERSION`. Deliberately no `make deploy`. Run `make deploy-check` before pushing.
+**There is exactly one path to production: push to main.** `ci.yml` runs vet, staticcheck, ESLint, build, race tests, the frontend tests, the frontend build, the browser tests and the Docker image build; `fly-deploy.yml` triggers on CI's `workflow_run`, deploys only if CI succeeded, checks out exactly the tested SHA, and passes it as `VERSION`. It skips the deploy when that SHA is no longer main's tip (CI runs can finish out of order; the newer commit's own run deploys it), so an older commit never replaces a newer one. A push whose CI fails therefore holds back the commits before it too. Deliberately no `make deploy`. Run `make deploy-check` before pushing.
 
 `make wipe-prod-users` is the one target that changes production data: after an exact `yes`, it wakes the machine and runs `poketools wipe-users` (`cmd/server/wipe.go`) over `fly ssh console`, deleting every user and, by cascade, every session, deck, entry and cover. The subcommand opens the database through `repository.Open` so foreign keys (and the cascade) are on. Never add it to `.claude/settings.json`.
 
