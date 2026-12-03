@@ -112,11 +112,15 @@ export const hasDeck = (x: X) => x.s.players[x.me].deck.length > 0
 export const handSize = (ctx: Ctx, p: PlayerId) => ctx.s.players[p].hand.length
 export const stadiumIs = (ctx: Ctx, name: string) => ctx.s.stadium !== null && cardOf(ctx, ctx.s.stadium).name === name
 
-/** Were any of this player's Pokémon Knocked Out during the opponent's last turn? */
+/**
+ * Were any of this player's Pokémon Knocked Out during the opponent's last
+ * turn? Not a Knock Out in Pokémon Checkup: that's between turns (as with
+ * Compendium #2265).
+ */
 export function knockedOutLastTurn(ctx: Ctx, p: PlayerId, opts: { byAttack?: boolean; filter?: CardFilter } = {}): boolean {
   const last = lastTurnOf(ctx, other(p))
   return !!last?.knockOuts.some(k =>
-    k.owner === p && (!opts.byAttack || k.byAttack) && (!opts.filter || opts.filter(ctx.db.card(k.cardId))))
+    k.owner === p && !k.betweenTurns && (!opts.byAttack || k.byAttack) && (!opts.filter || opts.filter(ctx.db.card(k.cardId))))
 }
 
 /** Did this player go first? */

@@ -151,6 +151,6 @@ function* attackOnce(ctx: Ctx, attacker: Slot, cardId: string, attack: CatalogAt
   for (const h of a.hits) yield* emit(ctx, { type: 'damagedByAttack', attacker, ...h })
 
   const defenderId = a.defender?.id
-  yield* resolveKnockOuts(ctx, true)
+  yield* resolveKnockOuts(ctx, 'attack')
   return thisTurn(ctx).knockOuts.some(k => k.slot === defenderId)
 }
