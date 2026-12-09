@@ -147,7 +147,7 @@ export function* checkup(ctx: Ctx): Proc {
     }
   }
   yield* emit(ctx, { type: 'checkup' })
-  yield* resolveKnockOuts(ctx)
+  yield* resolveKnockOuts(ctx, 'checkup')
 }
 
 // ── knock outs and winning ───────────────────────────────────────────────
@@ -168,11 +168,12 @@ export function endGame(ctx: Ctx, winner: PlayerId | 'draw'): void {
  * Knocks Out every Pokémon whose damage reaches its HP, gives out Prize
  * cards, checks the win conditions, cuts Benches over their limit, and has
  * each player promote a new Active if theirs was Knocked Out. The player
- * whose turn is next goes first (Compendium #815, #2239). `afterAttack`:
- * Pokémon an opponent's attack damaged this turn count as Knocked Out by
- * that attack.
+ * whose turn is next goes first (Compendium #815, #2239). `when`: after an
+ * `'attack'`, Pokémon an opponent's attack damaged this turn count as Knocked
+ * Out by that attack; a `'checkup'` Knock Out happens between turns, so it's
+ * recorded as during neither player's turn.
  */
-export function* resolveKnockOuts(ctx: Ctx, afterAttack = false): Proc {
+export function* resolveKnockOuts(ctx: Ctx, when: 'turn' | 'attack' | 'checkup' = 'turn'): Proc {
   const s = ctx.s
   const knocked: Slot[] = []
   for (const p of [0, 1] as PlayerId[]) {
@@ -183,7 +184,7 @@ export function* resolveKnockOuts(ctx: Ctx, afterAttack = false): Proc {
   const prizesFor: [number, number] = [0, 0]
   const events: KnockOutEvent[] = knocked.map(slot => {
     const owner = slotOwner(ctx, slot)
-    const byAttack = afterAttack && slot.hitBy?.turn === s.turn && slot.hitBy.player !== owner
+    const byAttack = when === 'attack' && slot.hitBy?.turn === s.turn && slot.hitBy.player !== owner
     const attacker = byAttack ? inPlay(s.players[slot.hitBy!.player]).find(x => x.id === slot.hitBy!.attacker) ?? null : null
     return { slot, owner, byAttack, attackerOwner: byAttack ? slot.hitBy!.player : null, attacker, wasActive: s.players[owner].active?.id === slot.id }
   })
@@ -193,7 +194,10 @@ export function* resolveKnockOuts(ctx: Ctx, afterAttack = false): Proc {
     prizesFor[other(ko.owner)] += Math.max(0, n)
   }
   for (const ko of events) {
-    thisTurn(ctx).knockOuts.push({ slot: ko.slot.id, owner: ko.owner, cardId: topCard(ctx, ko.slot).id, byAttack: ko.byAttack })
+    thisTurn(ctx).knockOuts.push({
+      slot: ko.slot.id, owner: ko.owner, cardId: topCard(ctx, ko.slot).id, byAttack: ko.byAttack,
+      ...(when === 'checkup' && { betweenTurns: true }),
+    })
     log(ctx, ko.owner, `${slotName(ctx, ko.slot)} is Knocked Out.`)
     discardSlot(ctx, ko.slot)
   }
