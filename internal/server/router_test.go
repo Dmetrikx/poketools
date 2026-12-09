@@ -470,10 +470,12 @@ func TestAPI_DecksAreIsolatedPerUser(t *testing.T) {
 		{"POST", deckPath + "/entries", deck.CardEntry{CardID: "x", Section: deck.SectionTrainer, Count: 1}},
 		{"PUT", entryPath, map[string]int{"count": 1}},
 		{"PUT", entryPath + "/art", map[string]string{"imageUrl": "x"}},
+		{"PUT", entryPath + "/section", map[string]string{"section": "energy"}},
 		{"PUT", deckPath + "/covers", map[string][]string{"entryIds": {entry.ID}}},
 		{"DELETE", entryPath, nil},
 		// Misty's own deck ID with Ash's entry ID must not reach the entry.
 		{"PUT", "/api/decks/" + mistyDeck.ID + "/entries/" + entry.ID, map[string]int{"count": 1}},
+		{"PUT", "/api/decks/" + mistyDeck.ID + "/entries/" + entry.ID + "/section", map[string]string{"section": "energy"}},
 		{"DELETE", "/api/decks/" + mistyDeck.ID + "/entries/" + entry.ID, nil},
 		{"DELETE", deckPath, nil},
 	} {
@@ -486,8 +488,47 @@ func TestAPI_DecksAreIsolatedPerUser(t *testing.T) {
 	if code := ash.do("GET", deckPath, nil, &got); code != http.StatusOK {
 		t.Fatalf("ash GET own deck: status %d", code)
 	}
-	if got.Name != "Pikachu ex" || len(got.Entries) != 1 || got.Entries[0].Count != 4 || got.Entries[0].ImageURL != "" {
+	if got.Name != "Pikachu ex" || len(got.Entries) != 1 || got.Entries[0].Count != 4 || got.Entries[0].ImageURL != "" || got.Entries[0].Section != deck.SectionPokemon {
 		t.Errorf("ash's deck was modified by another user: %+v", got)
+	}
+}
+
+// An entry the deck editor filed under the wrong section can be moved.
+func TestAPI_EntrySection(t *testing.T) {
+	srv := newTestServer(t, true)
+	ash := newClient(t, srv)
+	ash.login("ash@example.com")
+
+	var d deck.Deck
+	if code := ash.do("POST", "/api/decks", map[string]string{"name": "Darkrai"}, &d); code != http.StatusCreated {
+		t.Fatalf("create deck: status %d", code)
+	}
+	var e deck.CardEntry
+	if code := ash.do("POST", "/api/decks/"+d.ID+"/entries", deck.CardEntry{
+		CardID: "sm1-170", Name: "Darkness Energy", Count: 1, Section: deck.SectionPokemon,
+	}, &e); code != http.StatusCreated {
+		t.Fatalf("add entry: status %d", code)
+	}
+	path := "/api/decks/" + d.ID + "/entries/" + e.ID + "/section"
+	if code := ash.do("PUT", path, map[string]string{"section": "bogus"}, nil); code != http.StatusBadRequest {
+		t.Errorf("invalid section: status %d, want 400", code)
+	}
+	if code := ash.do("PUT", path, map[string]string{"section": "energy"}, nil); code != http.StatusNoContent {
+		t.Fatalf("set section: status %d", code)
+	}
+	if code := ash.do("PUT", "/api/decks/"+d.ID+"/entries/nope/section", map[string]string{"section": "energy"}, nil); code != http.StatusNotFound {
+		t.Errorf("unknown entry: status %d, want 404", code)
+	}
+	var got deck.Deck
+	ash.do("GET", "/api/decks/"+d.ID, nil, &got)
+	if len(got.Entries) != 1 || got.Entries[0].Section != deck.SectionEnergy {
+		t.Errorf("entries = %+v, want one energy entry", got.Entries)
+	}
+
+	// The card detail carries the category the editor files new cards by.
+	var c struct{ Category string }
+	if code := ash.do("GET", "/api/cards/sv01-166", nil, &c); code != http.StatusOK || c.Category != "Trainer" {
+		t.Errorf("GET card: status %d, category %q, want 200 Trainer", code, c.Category)
 	}
 }
 

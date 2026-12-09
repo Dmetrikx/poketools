@@ -4,6 +4,7 @@ import { test as base, expect, type Page } from '@playwright/test'
 interface CatalogCard {
   id: string
   name: string
+  kind: 'pokemon' | 'trainer' | 'energy'
   subtype: string
   hp?: number
   tcgdexId: string
@@ -13,6 +14,8 @@ interface CatalogCard {
 const catalog: CatalogCard[] = JSON.parse(readFileSync(new URL('../src/game/catalog/cards.json', import.meta.url), 'utf8'))
 const byTcgdexId = new Map(catalog.map(c => [c.tcgdexId, c]))
 const byPrint = new Map(catalog.flatMap(c => c.prints.map(p => [p, c] as const)))
+
+const CATEGORIES = { pokemon: 'Pokemon', trainer: 'Trainer', energy: 'Energy' } as const
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 
@@ -35,7 +38,7 @@ async function stubCards(page: Page, unexpected: string[]) {
     const id = decodeURIComponent(rest)
     const card = byTcgdexId.get(id)
     return route.fulfill({
-      json: { id, name: card?.name ?? id, setId: '', setName: '', number: '', hp: card?.hp, stage: card?.subtype.replace('Stage ', 'Stage') },
+      json: { id, name: card?.name ?? id, setId: '', setName: '', number: '', hp: card?.hp, stage: card?.subtype.replace('Stage ', 'Stage'), category: card && CATEGORIES[card.kind] },
     })
   })
 }

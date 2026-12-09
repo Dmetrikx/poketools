@@ -12,6 +12,8 @@ type Card struct {
 	Rarity  string   `json:"rarity,omitempty"`
 	Image   string   `json:"image,omitempty"`
 	Stage   string   `json:"stage,omitempty"`
+	// Category is TCGdex's: "Pokemon", "Trainer" or "Energy".
+	Category string `json:"category,omitempty"`
 }
 
 // Brief is a lightweight card summary used in search results.

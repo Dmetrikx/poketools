@@ -11,6 +11,8 @@ import DeckCover from '@/components/deck/DeckCover'
 import CoverPickerModal from '@/components/deck/CoverPickerModal'
 import type { CardBrief } from '@/types/card'
 import type { CardEntry, Section } from '@/types/deck'
+import { cardsApi } from '@/api/cards'
+import { findExisting, sectionFor } from '@/deck/section'
 import styles from './DeckEditorPage.module.css'
 
 const SECTIONS: Section[] = ['pokemon', 'trainer', 'energy']
@@ -38,18 +40,19 @@ export default function DeckEditorPage() {
 
   const totalCards = entries.reduce((s, e) => s + e.count, 0)
 
-  const handleCardSelect = async (card: CardBrief, section: Section = 'pokemon') => {
-    const existing = entries.find(e =>
-      e.cardId === card.id || (e.name === card.name && e.setCode === (card.setId ?? ''))
-    )
+  const handleCardSelect = async (card: CardBrief) => {
+    // Search results carry no category: the card's detail says which section.
+    const detail = await cardsApi.get(card.id).catch(() => undefined)
+    const section: Section = sectionFor(detail?.category) ?? 'pokemon'
+    const existing = findExisting(entries, card, section)
     if (existing) {
       await updateEntry(existing.id, existing.count + 1)
     } else {
       await addEntry({
         cardId: card.id,
         name: card.name,
-        setCode: card.setId ?? '',
-        number: card.number ?? '',
+        setCode: '',
+        number: '',
         count: 1,
         section,
         position: entries.length,

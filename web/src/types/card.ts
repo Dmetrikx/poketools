@@ -12,4 +12,6 @@ export interface Card extends CardBrief {
   hp?: number
   rarity?: string
   stage?: string
+  /** TCGdex's: "Pokemon", "Trainer" or "Energy". */
+  category?: string
 }

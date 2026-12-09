@@ -124,6 +124,15 @@ func (r *SQLiteDeckRepository) UpdateEntryImageURL(ctx context.Context, deckID, 
 	return rowsAffected(n, err, "update entry image url")
 }
 
+func (r *SQLiteDeckRepository) UpdateEntrySection(ctx context.Context, deckID, id string, section deck.Section) error {
+	n, err := r.q.UpdateEntrySection(ctx, UpdateEntrySectionParams{
+		Section: string(section),
+		ID:      id,
+		DeckID:  deckID,
+	})
+	return rowsAffected(n, err, "update entry section")
+}
+
 func (r *SQLiteDeckRepository) UpdateEntry(ctx context.Context, deckID, id string, count int) error {
 	n, err := r.q.UpdateEntryCount(ctx, UpdateEntryCountParams{
 		Count:  int64(count),
