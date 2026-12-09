@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { Deck, DeckSummary, CardEntry } from '@/types/deck'
+import type { Deck, DeckSummary, CardEntry, Section } from '@/types/deck'
 
 export const decksApi = {
   list: () => api.get<DeckSummary[]>('/decks'),
@@ -50,6 +50,9 @@ export const decksApi = {
 
   updateEntryArt: (deckId: string, entryId: string, imageUrl: string) =>
     api.put<void>(`/decks/${deckId}/entries/${entryId}/art`, { imageUrl }),
+
+  updateEntrySection: (deckId: string, entryId: string, section: Section) =>
+    api.put<void>(`/decks/${deckId}/entries/${entryId}/section`, { section }),
 
   deleteEntry: (deckId: string, entryId: string) =>
     api.delete(`/decks/${deckId}/entries/${entryId}`),

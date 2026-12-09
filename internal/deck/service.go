@@ -23,6 +23,7 @@ type Repository interface {
 	AddEntry(ctx context.Context, entry *CardEntry) error
 	UpdateEntry(ctx context.Context, deckID, id string, count int) error
 	UpdateEntryImageURL(ctx context.Context, deckID, id string, imageURL string) error
+	UpdateEntrySection(ctx context.Context, deckID, id string, section Section) error
 	DeleteEntry(ctx context.Context, deckID, id string) error
 	ReplaceEntries(ctx context.Context, deckID string, entries []CardEntry) error
 	SetCovers(ctx context.Context, deckID string, entryIDs []string) error
@@ -174,6 +175,18 @@ func (s *Service) UpdateEntryImageURL(ctx context.Context, userID, deckID, id st
 		return fmt.Errorf("get deck: %w", err)
 	}
 	return s.repo.UpdateEntryImageURL(ctx, deckID, id, imageURL)
+}
+
+// UpdateEntrySection moves an entry to another section (repairs entries the
+// deck editor once saved as Pokémon whatever the card was).
+func (s *Service) UpdateEntrySection(ctx context.Context, userID, deckID, id string, section Section) error {
+	if _, err := s.repo.Get(ctx, userID, deckID); err != nil {
+		return fmt.Errorf("get deck: %w", err)
+	}
+	if !section.Valid() {
+		return fmt.Errorf("invalid section: %q", section)
+	}
+	return s.repo.UpdateEntrySection(ctx, deckID, id, section)
 }
 
 func (s *Service) DeleteEntry(ctx context.Context, userID, deckID, id string) error {

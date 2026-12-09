@@ -95,6 +95,7 @@ func registerAppRoutes(r chi.Router, deckHandler *api.DeckHandler, cardHandler *
 			r.Post("/entries", deckHandler.AddEntry)
 			r.Put("/entries/{eid}", deckHandler.UpdateEntry)
 			r.Put("/entries/{eid}/art", deckHandler.UpdateEntryArt)
+			r.Put("/entries/{eid}/section", deckHandler.UpdateEntrySection)
 			r.Delete("/entries/{eid}", deckHandler.DeleteEntry)
 		})
 	})

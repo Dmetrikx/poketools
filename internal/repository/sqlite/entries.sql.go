@@ -177,6 +177,26 @@ func (q *Queries) UpdateEntryImageUrl(ctx context.Context, arg UpdateEntryImageU
 	return result.RowsAffected()
 }
 
+const updateEntrySection = `-- name: UpdateEntrySection :execrows
+UPDATE deck_entries
+SET section = ?
+WHERE id = ? AND deck_id = ?
+`
+
+type UpdateEntrySectionParams struct {
+	Section string `db:"section" json:"section"`
+	ID      string `db:"id" json:"id"`
+	DeckID  string `db:"deck_id" json:"deck_id"`
+}
+
+func (q *Queries) UpdateEntrySection(ctx context.Context, arg UpdateEntrySectionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateEntrySection, arg.Section, arg.ID, arg.DeckID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const upsertEntry = `-- name: UpsertEntry :exec
 INSERT INTO deck_entries (id, deck_id, card_id, name, set_code, number, count, section, position, image_url)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

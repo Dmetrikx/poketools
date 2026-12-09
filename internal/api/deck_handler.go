@@ -145,6 +145,24 @@ func (h *DeckHandler) UpdateEntryArt(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// UpdateEntrySection handles PUT /api/decks/{id}/entries/{eid}/section
+func (h *DeckHandler) UpdateEntrySection(w http.ResponseWriter, r *http.Request) {
+	deckID := chi.URLParam(r, "id")
+	entryID := chi.URLParam(r, "eid")
+	var body struct {
+		Section deck.Section `json:"section"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if err := h.svc.UpdateEntrySection(r.Context(), userID(r), deckID, entryID, body.Section); err != nil {
+		writeDeckError(w, http.StatusBadRequest, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // DeleteEntry handles DELETE /api/decks/{id}/entries/{eid}
 func (h *DeckHandler) DeleteEntry(w http.ResponseWriter, r *http.Request) {
 	deckID := chi.URLParam(r, "id")

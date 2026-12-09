@@ -77,6 +77,8 @@ func (s *Service) Get(ctx context.Context, id string) (*Card, error) {
 		Rarity:  raw.Rarity,
 		Image:   raw.Image,
 		Stage:   raw.Stage,
+
+		Category: raw.Category,
 	}
 
 	// For basic energy cards, fetch the swsh version to get a reliable image

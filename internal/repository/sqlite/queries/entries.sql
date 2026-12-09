@@ -26,6 +26,11 @@ UPDATE deck_entries
 SET image_url = ?
 WHERE id = ? AND deck_id = ?;
 
+-- name: UpdateEntrySection :execrows
+UPDATE deck_entries
+SET section = ?
+WHERE id = ? AND deck_id = ?;
+
 -- name: DeleteEntry :execrows
 DELETE FROM deck_entries WHERE id = ? AND deck_id = ?;
 
