@@ -39,8 +39,11 @@ test('a turn by click, drag, prompts, undo and reload', async ({ page }) => {
   await t.card('Hariyama').click()
   await banner.getByRole('button', { name: 'Confirm (2)' }).click()
   const tray = page.getByRole('dialog')
-  // Undo stays reachable over the tray, and takes back the discards.
+  // The log opens above the tray, and Undo stays reachable over it and takes back the discards.
   await expect(tray).toBeVisible()
+  await page.getByRole('button', { name: 'Log', exact: true }).click()
+  await page.getByRole('button', { name: 'Close log' }).click()
+  await expect(page.getByRole('complementary', { name: 'Game log' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(tray).toHaveCount(0)
   await expect(banner.getByRole('button', { name: 'Confirm (2)' })).toHaveCount(0)

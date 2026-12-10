@@ -86,7 +86,8 @@
 
 .small { padding: 4px 9px; font-size: 0.78rem; text-transform: capitalize; }
 
-.log { gap: 0; padding: 0; }
+/* Above prompt trays and dialogs (350), so it can be read during a choice. */
+.log { gap: 0; padding: 0; z-index: 370; }
 
 .logHead {
   position: sticky;
