@@ -21,7 +21,10 @@
   background: rgba(10, 13, 22, 0.96);
   border-bottom: 1px solid var(--color-border);
   position: relative;
-  z-index: 320;
+  /* Above prompt trays and dialogs (350) and the zone viewer (380), so Undo is
+     always reachable. Only the drag ghost, the win screen (its own Undo) and
+     the pass-the-device curtain cover it. */
+  z-index: 400;
 }
 
 .title {
