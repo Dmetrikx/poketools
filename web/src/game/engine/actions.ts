@@ -182,7 +182,12 @@ export function retreatPayments(ctx: Ctx, slot: Slot): number[][] {
 
 // ── doing it ─────────────────────────────────────────────────────────────
 
-export function* perform(ctx: Ctx, action: Action): Proc {
+/**
+ * Does an action. An illegal one throws, unless `trusted` skips the check:
+ * only for an action `legalActions` returned for this very state, since
+ * working out every legal action costs more than most actions do.
+ */
+export function* perform(ctx: Ctx, action: Action, trusted = false): Proc {
   const s = ctx.s
   if (action.type === 'concede') {
     if (isOver(s)) throw new Error('the game is over')
@@ -194,8 +199,10 @@ export function* perform(ctx: Ctx, action: Action): Proc {
     yield* applyJudge(ctx, action.judge)
     return yield* stateChecks(ctx)
   }
-  const legal = new Set(legalActions(ctx).map(actionKey))
-  if (!legal.has(actionKey(action))) throw new Error(`illegal action: ${actionKey(action)}`)
+  if (!trusted) {
+    const key = actionKey(action)
+    if (!legalActions(ctx).some(a => actionKey(a) === key)) throw new Error(`illegal action: ${key}`)
+  }
 
   if (action.type === 'start') return yield* setup(ctx)
   if (action.type === 'attack') return yield* attackAction(ctx, action.attack, action.source)

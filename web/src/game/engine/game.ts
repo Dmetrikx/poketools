@@ -1,4 +1,5 @@
 import { actionKey, perform } from './actions'
+import { cloneState } from './clone'
 import { checkAnswer } from './prompt'
 import type { Action, Answer, Ctx, Db, GameState, PlayerId, PlayerState, Prompt } from './types'
 
@@ -56,12 +57,13 @@ export function initialState(record: Pick<GameRecord, 'seed' | 'decks'>): GameSt
  * takes the next recorded answer; when they run out, the state is returned
  * mid-step with `pendingPrompt` set. Answering re-runs the step from the
  * same starting state with one more answer, so procedures never need to be
- * suspended or serialized.
+ * suspended or serialized. `trusted` skips checking that the action is legal
+ * (see `perform`); answers are always checked.
  */
-export function runStep(db: Db, before: GameState, step: Step): GameState {
+export function runStep(db: Db, before: GameState, step: Step, trusted = false): GameState {
   if (before.pendingPrompt) throw new Error('runStep needs a state between steps')
-  const ctx: Ctx = { s: structuredClone(before), db }
-  const proc = perform(ctx, step.action)
+  const ctx: Ctx = { s: cloneState(before), db }
+  const proc = perform(ctx, step.action, trusted)
   let i = 0
   let r = proc.next()
   while (!r.done) {
@@ -118,7 +120,7 @@ export class Game {
       if (!this.prompt || !steps.length) throw new Error('nothing to answer')
       const last = steps[steps.length - 1]
       const step: Step = { action: last.action, answers: [...last.answers, input.answer] }
-      const next = runStep(this.db, this.states[this.states.length - 2], step)
+      const next = runStep(this.db, this.states[this.states.length - 2], step, true)
       steps[steps.length - 1] = step
       this.states[this.states.length - 1] = next
       return next
@@ -143,7 +145,7 @@ export class Game {
     if (last.answers.length) {
       const step: Step = { action: last.action, answers: last.answers.slice(0, -1) }
       steps[steps.length - 1] = step
-      this.states[this.states.length - 1] = runStep(this.db, this.states[this.states.length - 2], step)
+      this.states[this.states.length - 1] = runStep(this.db, this.states[this.states.length - 2], step, true)
       return true
     }
     if (steps.length === 1) return false

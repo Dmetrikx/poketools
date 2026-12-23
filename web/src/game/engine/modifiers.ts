@@ -63,9 +63,10 @@ function findSlotById(ctx: Ctx, id: number): Slot | null {
 
 function abilitySources(ctx: Ctx, slot: Slot, player: PlayerId): Bound[] {
   const uid = topUid(slot)
-  const card = ctx.db.card(ctx.s.cards[uid].cardId)
-  const abilities = cardImpl(ctx, card.id)?.abilities ?? {}
-  return (card.abilities ?? [])
+  const { cardId } = ctx.s.cards[uid]
+  const abilities = cardImpl(ctx, cardId)?.abilities
+  if (!abilities) return []
+  return (ctx.db.card(cardId).abilities ?? [])
     .filter(a => abilities[a.name])
     .map(a => ({ src: { kind: 'ability' as const, player, slot, uid, ability: a.name }, fx: abilities[a.name] }))
 }
@@ -92,20 +93,27 @@ export function toolsOff(ctx: Ctx, slot: Slot): boolean {
   return fixedSources(ctx).some(b => b.fx.modifiers?.noTools?.(b.src, ctx, slot))
 }
 
-/** Every active source of continuous effects and handlers. */
-export function sources(ctx: Ctx): Bound[] {
-  const out = fixedSources(ctx)
+/**
+ * Every active source of continuous effects and handlers that `wants` is
+ * true for. The engine asks this many times per action, and working out
+ * whether an ability or Tool is switched off is the expensive part, so
+ * `wants` is checked first: most cards don't have the hook being asked for.
+ */
+function sources(ctx: Ctx, wants: (fx: Effectful) => boolean): Bound[] {
+  const out = fixedSources(ctx).filter(b => wants(b.fx))
   for (const { slot, player } of slotsOf(ctx)) {
-    for (const b of abilitySources(ctx, slot, player)) if (!abilityOff(ctx, slot, b.src.ability!)) out.push(b)
-    if (!toolsOff(ctx, slot)) {
-      for (const uid of slot.tools) {
-        const fx = implOf(ctx, uid)?.trainer
-        if (fx) out.push({ src: { kind: 'tool', player, slot, uid }, fx })
-      }
+    for (const b of abilitySources(ctx, slot, player)) {
+      if (wants(b.fx) && !abilityOff(ctx, slot, b.src.ability!)) out.push(b)
     }
+    const tools: Bound[] = []
+    for (const uid of slot.tools) {
+      const fx = implOf(ctx, uid)?.trainer
+      if (fx && wants(fx)) tools.push({ src: { kind: 'tool', player, slot, uid }, fx })
+    }
+    if (tools.length && !toolsOff(ctx, slot)) out.push(...tools)
     for (const uid of slot.energy) {
       const fx = implOf(ctx, uid)?.energy
-      if (fx) out.push({ src: { kind: 'energy', player, slot, uid }, fx })
+      if (fx && wants(fx)) out.push({ src: { kind: 'energy', player, slot, uid }, fx })
     }
   }
   return out
@@ -115,13 +123,7 @@ type Hook<K extends keyof Modifier> = NonNullable<Modifier[K]>
 
 /** Each active modifier implementing this hook, with its source. */
 export function each<K extends keyof Modifier>(ctx: Ctx, key: K): [Source, Hook<K>][] {
-  const out: [Source, Hook<K>][] = []
-  for (const b of sources(ctx)) {
-    const f = b.fx.modifiers?.[key]
-    if (!f) continue
-    out.push([b.src, f as Hook<K>])
-  }
-  return out
+  return sources(ctx, fx => !!fx.modifiers?.[key]).map(b => [b.src, b.fx.modifiers![key] as Hook<K>])
 }
 
 /** False if any modifier forbids it. */
@@ -134,11 +136,8 @@ export function allowed<K extends keyof Modifier>(ctx: Ctx, key: K, ...args: unk
 
 /** Handlers for an event, the turn player's first. */
 export function handlersFor(ctx: Ctx, type: EventType): { src: Source; fn: NonNullable<Handlers[EventType]> }[] {
-  const out: { src: Source; fn: NonNullable<Handlers[EventType]> }[] = []
-  for (const b of sources(ctx)) {
-    const fn = b.fx.on?.[type]
-    if (fn) out.push({ src: b.src, fn: fn as NonNullable<Handlers[EventType]> })
-  }
+  const out = sources(ctx, fx => !!fx.on?.[type])
+    .map(b => ({ src: b.src, fn: b.fx.on![type] as NonNullable<Handlers[EventType]> }))
   const tp = ctx.s.turnPlayer
   return out.sort((a, b) => Number(a.src.player !== tp) - Number(b.src.player !== tp))
 }
