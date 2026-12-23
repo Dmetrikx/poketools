@@ -80,6 +80,20 @@ describe('worlds', () => {
     })
   }
 
+  // Otherwise a bot could play differently depending on cards it can't see.
+  it('depend on the seed and nothing the player does not know', () => {
+    for (let i = 0; i < 9; i++) {
+      const sim = start(i * 4, (i * 7 + 2) % decks.length, i + 20)
+      const rand = seededRandom(i)
+      for (let n = 0; !sim.over && n < 200; n++) {
+        for (const p of sim.prompt ? [sim.player] : ([0, 1] as PlayerId[])) {
+          expect(sim.world(p, n + 1000).world(p, n).state).toEqual(sim.world(p, n).state)
+        }
+        step(sim, rand)
+      }
+    }
+  })
+
   it('can be played to the end from any point, prompts included', () => {
     for (let i = 0; i < 12; i++) {
       const sim = start(i * 3, (i * 5 + 1) % decks.length, i + 50)

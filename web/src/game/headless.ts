@@ -11,6 +11,7 @@ import { initialState, type GameRecord, type Step } from './engine/game'
 import { knownTo, settleKnowledge, viewFor, type View } from './engine/knowledge'
 import { checkAnswer } from './engine/prompt'
 import { seededRandom } from './engine/random'
+import { isBasicPokemon } from './engine/rules'
 import type { Action, Answer, Db, GameState, PlayerId, Proc, Prompt } from './engine/types'
 
 export { catalog, gameDb } from './db'
@@ -176,34 +177,46 @@ export class Sim {
     this.proc = null
   }
 
-  /** For each uid, the card that takes its place in a new deal the player can't tell from this one. */
+  /**
+   * For each uid, the card that takes its place in a new deal the player
+   * can't tell from this one. It's worked out from the places to fill and the
+   * cards that could be there, never from which card is really where, so not
+   * even the choice of world for a seed gives anything away.
+   */
   private newDeal(player: PlayerId, rand: () => number): number[] {
     const { s } = this
     const known = knownTo(s, player)
     const to = s.cards.map((_, uid) => uid)
-    const permute = (uids: number[]) => {
-      const cards = uids.map(u => to[u])
-      for (let i = cards.length - 1; i > 0; i--) {
+    const shuffled = (uids: number[]) => {
+      uids.sort((a, b) => a - b)
+      for (let i = uids.length - 1; i > 0; i--) {
         const j = Math.floor(rand() * (i + 1));
-        [cards[i], cards[j]] = [cards[j], cards[i]]
+        [uids[i], uids[j]] = [uids[j], uids[i]]
       }
-      uids.forEach((u, i) => { to[u] = cards[i] })
+      return uids
     }
-    for (const owner of [0, 1] as PlayerId[]) {
-      const hidden = to.filter(u => s.cards[u].owner === owner && !known[u])
-      if (s.phase === 'setup') {
-        // A face-down Pokémon is a Basic, and a kept opening hand has one.
-        const basic = (u: number) => {
-          const c = this.db.card(s.cards[u].cardId)
-          return c.kind === 'pokemon' && c.subtype === 'Basic'
-        }
-        permute(hidden.filter(basic))
-        permute(hidden.filter(u => !basic(u)))
-      } else {
-        permute(hidden)
-        // A player who knows which cards their Prizes are doesn't know which is which.
-        permute([...s.players[owner].prizes])
-      }
+    const fill = (places: number[], cards: number[]) => places.forEach((u, i) => { to[u] = cards[i] })
+    const basic = (u: number) => isBasicPokemon(this.db.card(s.cards[u].cardId))
+    const hidden = (uids: number[]) => uids.filter(u => !known[u])
+    for (const { active, bench, hand, deck, prizes } of s.players) {
+      // The only hidden Pokémon are the ones face down during setup.
+      const faceDown = hidden((active ? [active, ...bench] : bench).flatMap(x => x.stack))
+      const inHand = hidden(hand)
+      const places = [...faceDown, ...inHand, ...hidden(deck), ...hidden(prizes)]
+      // A kept opening hand has a Basic in it, and mulligans are public.
+      const kept = s.phase === 'setup' && !faceDown.length && inHand.some(basic) && !hand.some(u => known[u] && basic(u))
+      let cards: number[]
+      do {
+        cards = shuffled([...places])
+      } while (kept && !cards.slice(0, inHand.length).some(basic))
+      // A face-down Pokémon is a Basic.
+      faceDown.forEach((_, i) => {
+        const j = cards.findIndex((u, k) => k >= i && basic(u));
+        [cards[i], cards[j]] = [cards[j], cards[i]]
+      })
+      fill(places, cards)
+      // A player who knows which cards their Prizes are doesn't know which is which.
+      fill([...prizes], shuffled(prizes.map(u => to[u])))
     }
     return to
   }
