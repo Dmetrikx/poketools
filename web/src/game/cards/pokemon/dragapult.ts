@@ -2,7 +2,7 @@
 
 import {
   addMarker, applyCondition, chooseCards, chooseOption, choosePokemon, damage, damageActive, defineCard,
-  distributeCounters, draw, flip, log, may, moveCards, moveCounters, removePokemon, searchToHand, sel, switchOwn,
+  distributeCounters, draw, flip, log, may, moveCards, moveCounters, removePokemon, searchToHand, sel, switchOwn, topCards,
   type Proc, type X,
 } from '../fx'
 import { NO_ITEMS, SHIELDED, claimGroup, groupFree, hitTimes } from './common'
@@ -68,7 +68,7 @@ defineCard('TEF-129', { abilities: { 'Run Away Draw': { *use(x) {
 defineCard('TWM-129', { abilities: { 'Recon Directive': {
   canUse: x => x.s.players[x.me].deck.length > 0,
   *use(x) {
-    const top = x.s.players[x.me].deck.slice(0, 2)
+    const top = topCards(x, 2)
     const [pick] = yield* chooseCards(x, { title: 'Put 1 into your hand', options: top })
     moveCards(x, [pick], 'hand')
     const rest = top.filter(u => u !== pick)

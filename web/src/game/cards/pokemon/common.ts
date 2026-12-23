@@ -3,7 +3,7 @@
 import type { CardFilter } from '../../effects/select'
 import {
   addMarker, attachEnergy, cardOf, chooseCards, chooseOption, choosePokemon, damageActive, defineMarker,
-  applyCondition, lastTurnOf, log, matching, nameOf, reaches, sel, shuffleInPlace, thisTurn, useAttackOf,
+  applyCondition, lastTurnOf, log, matching, nameOf, reaches, sel, shuffleCards, thisTurn, topCards, useAttackOf,
   type AbilityImpl, type AttackX, type Proc, type Slot, type X,
 } from '../fx'
 
@@ -138,7 +138,7 @@ export function* copyFromSlots(a: AttackX, slots: Slot[], title: string): Proc {
 
 /** Look at the top n cards, attach any Basic Energy passing the filter, rest shuffled to the bottom. */
 export function* attachFromTop(x: X, n: number, filter: CardFilter, max: number, targets: () => Slot[], title: string): Proc<number> {
-  const looked = x.s.players[x.me].deck.slice(0, n)
+  const looked = topCards(x, n)
   const picks = yield* chooseCards(x, { title, options: matching(x, looked, filter), min: 0, max })
   for (const uid of picks) {
     const [slot] = yield* choosePokemon(x, { title: `Attach ${nameOf(x, uid)} to…`, options: targets() })
@@ -154,7 +154,7 @@ export function shuffleRestToBottom(x: X, rest: number[]): void {
   const pl = x.s.players[x.me]
   pl.deck = pl.deck.filter(u => !rest.includes(u))
   const order = [...rest]
-  shuffleInPlace(x.s, order)
+  shuffleCards(x.s, order)
   pl.deck.push(...order)
   if (rest.length) log(x, x.me, `Puts ${rest.length} card${rest.length === 1 ? '' : 's'} on the bottom of their deck.`)
 }

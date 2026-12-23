@@ -98,6 +98,7 @@ export function scenario(spec: ScenarioSpec): GameState {
   const s = initialState({ seed: spec.seed ?? 1, decks: [[], []] })
   const add = (owner: PlayerId, cardId: string) => {
     s.cards.push({ owner, cardId })
+    s.known.push(0)
     return s.cards.length - 1
   }
   const turn = spec.turn ?? 3

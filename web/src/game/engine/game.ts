@@ -1,5 +1,6 @@
 import { actionKey, perform } from './actions'
 import { cloneState } from './clone'
+import { settleKnowledge } from './knowledge'
 import { checkAnswer } from './prompt'
 import type { Action, Answer, Ctx, Db, GameState, PlayerId, PlayerState, Prompt } from './types'
 
@@ -40,12 +41,13 @@ export function initialState(record: Pick<GameRecord, 'seed' | 'decks'>): GameSt
     cards: [], players: [emptyPlayer(), emptyPlayer()], stadium: null, stadiumHalf: null,
     turn: 0, turnPlayer: 0, firstPlayer: 0, phase: 'setup', winner: null,
     rng: record.seed >>> 0, coins: [], pendingPrompt: null, log: [],
-    markers: [], nextMarkerId: 1, history: [], resolving: [], usedOnce: [],
+    markers: [], nextMarkerId: 1, history: [], resolving: [], usedOnce: [], known: [],
   }
   for (const p of [0, 1] as PlayerId[]) {
     for (const cardId of record.decks[p]) {
       const uid = s.cards.length
       s.cards.push({ owner: p, cardId })
+      s.known.push(0)
       s.players[p].deck.push(uid)
     }
   }
@@ -77,6 +79,7 @@ export function runStep(db: Db, before: GameState, step: Step, trusted = false):
     r = proc.next(step.answers[i++])
   }
   if (i < step.answers.length) throw new Error('more answers than prompts')
+  settleKnowledge(before, ctx.s)
   return ctx.s
 }
 

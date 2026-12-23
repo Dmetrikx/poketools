@@ -7,31 +7,40 @@ import { evolveSlot, leaveHandlers } from '../engine/actions'
 import { hit, runAttack, type DamageOptions } from '../engine/attack'
 import { emit } from '../engine/events'
 import type { AttackX, Condition, EffectReach, X } from '../engine/impl'
+import { moveFaceDown, reveal, see, seeDeck, shuffleCards } from '../engine/knowledge'
 import { allowed, each } from '../engine/modifiers'
 import { ask } from '../engine/prompt'
-import { coin, shuffleInPlace } from '../engine/rng'
+import { coin } from '../engine/rng'
 import {
   canHeal, canMoveCounters, cardOf, clearStadium, discardSlot, draw as drawCards, energyAmount, forgetSlot, inPlay, log, maxHp, nameOf, newSlot,
   other, ownerOf, shuffleDeck, slotCards, slotName, switchActive, benchLimit,
 } from '../engine/rules'
 import { cutBenches, promote } from '../engine/turn'
-import type { Marker, PlayerId, Proc, Slot } from '../engine/types'
+import type { Marker, PlayerId, Proc, PromptSource, Slot } from '../engine/types'
 import { matching, type CardFilter } from './select'
 
 // ── prompts ──────────────────────────────────────────────────────────────
 
+/** The card an effect's prompts come from. */
+function source(x: X): { source?: PromptSource } {
+  return x.card === null ? {} : { source: { cardId: x.s.cards[x.card].cardId, effect: x.effect } }
+}
+
 /** "You may …": asks the player (the effect's owner by default). */
 export function* may(x: X, title: string, player: PlayerId = x.me): Proc<boolean> {
-  const [yes] = yield* ask({ kind: 'yesNo', player, title })
+  const [yes] = yield* ask({ kind: 'yesNo', player, title, ...source(x) })
   return yes === 1
 }
 
 export function* chooseCards(x: X, o: { title: string; options: number[]; min?: number; max?: number; player?: PlayerId; hidden?: boolean; search?: boolean }): Proc<number[]> {
-  return yield* ask({ kind: 'chooseCards', player: o.player ?? x.me, title: o.title, options: o.options, min: o.min ?? 1, max: o.max ?? 1, hidden: o.hidden, search: o.search })
+  const player = o.player ?? x.me
+  // A search is followed by a shuffle, so where the options lay in the deck is soon worthless.
+  if (!o.search) see(x.s, player, o.options)
+  return yield* ask({ kind: 'chooseCards', player, title: o.title, options: o.options, min: o.min ?? 1, max: o.max ?? 1, hidden: o.hidden, search: o.search, ...source(x) })
 }
 
 export function* choosePokemon(x: X, o: { title: string; options: Slot[]; min?: number; max?: number; player?: PlayerId }): Proc<Slot[]> {
-  const ids = yield* ask({ kind: 'choosePokemon', player: o.player ?? x.me, title: o.title, options: o.options.map(s => s.id), min: o.min ?? 1, max: o.max ?? 1 })
+  const ids = yield* ask({ kind: 'choosePokemon', player: o.player ?? x.me, title: o.title, options: o.options.map(s => s.id), min: o.min ?? 1, max: o.max ?? 1, ...source(x) })
   return ids.map(id => o.options.find(s => s.id === id)!)
 }
 
@@ -42,18 +51,18 @@ export function* chooseOne(x: X, title: string, options: Slot[], player: PlayerI
 }
 
 export function* chooseOption(x: X, title: string, options: string[], player: PlayerId = x.me): Proc<number> {
-  const [i] = yield* ask({ kind: 'chooseOption', player, title, options })
+  const [i] = yield* ask({ kind: 'chooseOption', player, title, options, ...source(x) })
   return i
 }
 
 export function* orderCards(x: X, title: string, cards: number[], player: PlayerId = x.me): Proc<number[]> {
-  return yield* ask({ kind: 'order', player, title, cards })
+  return yield* ask({ kind: 'order', player, title, cards, ...source(x) })
 }
 
 /** Splits `total` among Pokémon; returns [slot, count] for each that got some. */
 export function* distribute(x: X, title: string, options: Slot[], total: number, player: PlayerId = x.me): Proc<[Slot, number][]> {
   if (!options.length || total <= 0) return []
-  const counts = yield* ask({ kind: 'distribute', player, title, options: options.map(s => s.id), total })
+  const counts = yield* ask({ kind: 'distribute', player, title, options: options.map(s => s.id), total, ...source(x) })
   return options.map((s, i) => [s, counts[i]] as [Slot, number]).filter(([, n]) => n > 0)
 }
 
@@ -109,11 +118,18 @@ export function takeCard(x: X, uid: number): void {
 
 export type Zone = 'hand' | 'discard' | 'deckTop' | 'deckBottom'
 
-/** Moves cards to their owner's zone, in order. */
+/**
+ * Moves cards to their owner's zone, in order. A player moving their own
+ * hidden cards between hand and deck doesn't show them: `showInHand` does.
+ */
 export function moveCards(x: X, uids: number[], to: Zone): void {
   for (const uid of uids) {
+    const owner = ownerOf(x, uid)
+    const pl = x.s.players[owner]
+    const fromHand = pl.hand.includes(uid)
+    const hidden = to !== 'discard' && owner === x.me && (fromHand || pl.deck.includes(uid))
     takeCard(x, uid)
-    const pl = x.s.players[ownerOf(x, uid)]
+    if (hidden) moveFaceDown(x.s, owner, uid, fromHand)
     if (to === 'hand') pl.hand.push(uid)
     else if (to === 'discard') pl.discard.push(uid)
     else if (to === 'deckTop') pl.deck.unshift(uid)
@@ -147,7 +163,7 @@ export function shuffleHandIntoDeck(x: X, p: PlayerId = x.me): void {
 export function handToDeckBottom(x: X, p: PlayerId = x.me): number {
   const pl = x.s.players[p]
   const hand = pl.hand.splice(0)
-  shuffleInPlace(x.s, hand)
+  shuffleCards(x.s, hand)
   pl.deck.push(...hand)
   return hand.length
 }
@@ -168,6 +184,7 @@ export function* searchDeck(x: X, o: { filter: CardFilter; max?: number; min?: n
   const p = o.player ?? x.me
   const deck = x.s.players[p].deck
   const options = matching(x, deck, o.filter)
+  seeDeck(x.s, p)
   return yield* chooseCards(x, { title: o.title, options, min: o.min ?? 0, max: o.max ?? 1, player: p, search: deck.length > 0 })
 }
 
@@ -182,11 +199,25 @@ export function* searchAnyToHand(x: X, o: { max?: number; title: string }): Proc
   shuffleDeck(x, x.me)
 }
 
+/** Shows both players cards that just went into the hand ("reveal them, and put them into your hand"). */
+export function showInHand(x: X, uids: number[]): void {
+  if (!uids.length) return
+  reveal(x.s, uids)
+  log(x, x.me, `Puts ${uids.map(u => nameOf(x, u)).join(', ')} into their hand.`)
+}
+
+/** "Your opponent reveals their hand." */
+export function revealHand(x: X): void {
+  const { hand } = x.s.players[x.opp]
+  reveal(x.s, hand)
+  log(x, x.opp, `Reveals their hand: ${hand.map(u => nameOf(x, u)).join(', ') || 'empty'}.`)
+}
+
 /** Search, put the cards into the hand, shuffle. */
 export function* searchToHand(x: X, o: { filter: CardFilter; max?: number; title: string }): Proc<number[]> {
   const picks = yield* searchDeck(x, o)
   moveCards(x, picks, 'hand')
-  if (picks.length) log(x, x.me, `Puts ${picks.map(u => nameOf(x, u)).join(', ')} into their hand.`)
+  showInHand(x, picks)
   shuffleDeck(x, x.me)
   return picks
 }
@@ -219,14 +250,19 @@ export function* searchToBench(x: X, o: { filter: CardFilter; max: number; title
   return out
 }
 
-/** The top n cards of a deck (not moved). */
+/** Looks at the top n cards of a deck (not moved). */
 export function topCards(x: X, n: number, p: PlayerId = x.me): number[] {
-  return x.s.players[p].deck.slice(0, n)
+  const cards = x.s.players[p].deck.slice(0, n)
+  see(x.s, x.me, cards)
+  return cards
 }
 
+/** Looks at the bottom n cards of a deck (not moved). */
 export function bottomCards(x: X, n: number, p: PlayerId = x.me): number[] {
   const deck = x.s.players[p].deck
-  return deck.slice(Math.max(0, deck.length - n))
+  const cards = deck.slice(Math.max(0, deck.length - n))
+  see(x.s, x.me, cards)
+  return cards
 }
 
 /** Discards cards from a player's hand, chosen by that player (or `chooser`). */

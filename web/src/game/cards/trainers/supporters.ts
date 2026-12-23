@@ -3,8 +3,8 @@
 import {
   addMarker, applyCondition, chooseOption, choosePokemon, defineCard, defineMarker, discardAttached,
   discardFromHand, discardHand, draw, drawUntil, flip, gust, handToDeckBottom, heal, log,
-  matching, moveCards, moveEnergy, nameOf, removeConditions, searchDeck, searchToHand, sel,
-  shuffleDeck, shuffleHandIntoDeck, switchOwn, topCards, chooseCards, attachEnergy, evolveWith, maxHp,
+  matching, moveCards, moveEnergy, nameOf, removeConditions, reveal, revealHand, searchDeck, searchToHand, sel,
+  showInHand, shuffleDeck, shuffleHandIntoDeck, switchOwn, topCards, chooseCards, attachEnergy, evolveWith, maxHp,
   orderCards, type X,
 } from '../fx'
 import { evolvesInto, fromDiscard, inDiscard, searchEach } from '../helpers'
@@ -121,6 +121,7 @@ defineCard('SCR-133', { trainer: { canPlay: hasDeck, *play(x) {
   } else if (picks.length === 1) {
     moveCards(x, picks, 'hand')
   }
+  reveal(x.s, picks)
   shuffleDeck(x, x.me)
 } } })
 
@@ -136,7 +137,7 @@ defineCard('PFL-87', { trainer: { canPlay: hasDeck, *play(x) {
 
 // Eri: Your opponent reveals their hand, and you discard up to 2 Item cards you find there.
 defineCard('TEF-146', { trainer: { canPlay: x => x.s.players[x.opp].hand.length > 0, *play(x) {
-  log(x, x.opp, `Reveals their hand: ${x.s.players[x.opp].hand.map(u => nameOf(x, u)).join(', ') || 'empty'}.`)
+  revealHand(x)
   yield* discardFromHand(x, { player: x.opp, chooser: x.me, filter: sel.trainerOf('Item'), min: 1, max: 2, title: 'Discard up to 2 Item cards' })
 } } })
 
@@ -473,7 +474,7 @@ defineCard('SSP-174', { trainer: { canPlay: hasDeck, *play(x) {
     ...yield* chooseCards(x, { title: 'You may take a Trainer card', options: matching(x, looked, sel.trainer), min: 0, max: 1 }),
   ]
   moveCards(x, picks, 'hand')
-  if (picks.length) log(x, x.me, `Puts ${picks.map(u => nameOf(x, u)).join(', ')} into their hand.`)
+  showInHand(x, picks)
   shuffleDeck(x, x.me)
 } } })
 

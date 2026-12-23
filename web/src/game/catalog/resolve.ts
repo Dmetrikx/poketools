@@ -1,5 +1,4 @@
-import type { CardEntry } from '@/types/deck'
-import type { Aliases, CatalogCard, EnergyType } from './types'
+import type { Aliases, CardKind, CatalogCard, EnergyType } from './types'
 
 export interface Catalog {
   cards: Map<string, CatalogCard>
@@ -9,7 +8,15 @@ export interface Catalog {
   byName: Map<string, CatalogCard>
 }
 
-export type EntryRef = Pick<CardEntry, 'name' | 'setCode' | 'number' | 'cardId' | 'section'>
+/** A line of a decklist; the app's CardEntry is one. */
+export interface EntryRef {
+  name: string
+  setCode: string
+  number: string
+  /** TCGdex id, "" if unknown. */
+  cardId: string
+  section: CardKind
+}
 
 /**
  * PTCG Live set codes that Limitless writes differently. The promo codes are

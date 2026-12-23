@@ -3,7 +3,7 @@
 import cardsJson from '../catalog/cards.json'
 import type { CatalogCard } from '../catalog/types'
 import {
-  chooseCards, choosePokemon, log, matching, moveCards, nameOf, searchDeck, shuffleDeck, type X,
+  chooseCards, choosePokemon, log, matching, moveCards, nameOf, searchDeck, showInHand, shuffleDeck, type X,
 } from './fx'
 import type { CardFilter } from '../effects/select'
 import type { Proc } from '../engine/types'
@@ -38,7 +38,7 @@ export function* searchEach(x: X, wants: [CardFilter, string][]): Proc<number[]>
       got.push(uid)
     }
   }
-  if (got.length) log(x, x.me, `Puts ${got.map(u => nameOf(x, u)).join(', ')} into their hand.`)
+  showInHand(x, got)
   shuffleDeck(x, x.me)
   return got
 }

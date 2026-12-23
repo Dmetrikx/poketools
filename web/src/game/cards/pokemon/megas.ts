@@ -4,9 +4,9 @@
 
 import {
   addMarker, applyCondition, attachEnergy, chooseCards, chooseEnergy, choosePokemon, damage, damageActive,
-  defineCard, discardAllEnergy, discardAttached, discardFromHand, draw, flip, gust, heal, isFirstTurn, log,
+  defineCard, discardAllEnergy, discardAttached, discardFromHand, draw, flip, gust, heal, isFirstTurn,
   matching, may, moveCards, moveEnergy, nameOf, placeCounters, searchAnyToHand, searchDeck, searchToBench,
-  searchToHand, sel, selfDamage, shuffleDeck, switchOwn, thisTurn, topCards,
+  searchToHand, sel, selfDamage, showInHand, shuffleDeck, switchOwn, thisTurn, topCards,
 } from '../fx'
 import { EXTRA_PRIZE, cantUseNextTurn, defenderCantRetreat, defenderDealsLess, hitPlus, hitTimes } from './common'
 
@@ -287,7 +287,7 @@ defineCard('TWM-131', { abilities: { 'Attract Customers': {
     const [uid] = yield* chooseCards(x, { title: 'Take a Supporter', options: matching(x, topCards(x, 6), sel.trainerOf('Supporter')), min: 0, max: 1 })
     if (uid !== undefined) {
       moveCards(x, [uid], 'hand')
-      log(x, x.me, `Puts ${nameOf(x, uid)} into their hand.`)
+      showInHand(x, [uid])
     }
     shuffleDeck(x, x.me)
   },
