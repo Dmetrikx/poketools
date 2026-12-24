@@ -13,7 +13,8 @@
     "e2e:ui": "playwright test --ui",
     "shot": "vite-node scripts/shot.ts --",
     "catalog": "vite-node scripts/build-catalog.ts --",
-    "samples": "vite-node scripts/build-samples.ts --"
+    "samples": "vite-node scripts/build-samples.ts --",
+    "bench": "vite-node scripts/bench-engine.ts --"
   },
   "dependencies": {
     "react": "^18.3.1",
