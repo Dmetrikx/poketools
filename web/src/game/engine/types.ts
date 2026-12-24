@@ -123,6 +123,8 @@ export interface GameState {
   resolving: number[]
   /** Once-per-game effects already used, e.g. "legacy:0". */
   usedOnce: string[]
+  /** By uid: which players know the card in that place (knowledge.ts). No rule reads it. */
+  known: number[]
 }
 
 // ── prompts ──────────────────────────────────────────────────────────────
@@ -135,7 +137,15 @@ export interface GameState {
  *   yesNo: [1] or [0]
  *   distribute: one count per option, summing to `total`
  */
-export type Prompt =
+export type Prompt = PromptKind & { source?: PromptSource }
+
+/** The card whose effect is asking; prompts the rules ask (a new Active) have none. */
+export interface PromptSource {
+  cardId: string
+  effect: 'attack' | 'ability' | 'trainer' | 'tool' | 'stadium' | 'energy' | 'marker' | 'rule'
+}
+
+type PromptKind =
   /** search: the player is searching their deck, so they see all of it, not just the options. */
   | { kind: 'chooseCards'; player: PlayerId; title: string; options: number[]; min: number; max: number; hidden?: boolean; search?: boolean }
   | { kind: 'choosePokemon'; player: PlayerId; title: string; options: number[]; min: number; max: number }

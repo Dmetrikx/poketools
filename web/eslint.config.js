@@ -27,4 +27,16 @@ export default tseslint.config(
       'react-hooks/exhaustive-deps': 'error',
     },
   },
+  {
+    // Other projects use the simulator on its own (src/game/headless.ts), so
+    // it depends on nothing but itself.
+    files: ['src/game/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [{
+        regex: '^(@/(?!game/)|[^.@]|@[^/])',
+        message: 'src/game must not import from the rest of the app or from packages.',
+      }] }],
+    },
+  },
 )

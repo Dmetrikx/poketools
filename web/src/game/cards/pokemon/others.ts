@@ -5,7 +5,7 @@ import {
   addMarker, applyCondition, attachEnergy, chooseCards, chooseOption, choosePokemon, coin, damage, damageActive,
   defineCard, discardAllEnergy, discardAttached, discardStadium, distribute, distributeCounters, draw, drawUntil,
   energyAlternatives, flip, flips, heal, knockOut, log, matching, may, moveCards, moveCounters, moveEnergy, nameOf,
-  placeCounters, putOntoBench, reaches, removeConditions, searchDeck, searchToHand, sel, selfDamage, shuffleDeck,
+  placeCounters, putOntoBench, reaches, removeConditions, revealHand, searchDeck, searchToHand, sel, selfDamage, shuffleDeck,
   switchActive, type AbilityImpl, type AttackX,
 } from '../fx'
 import type { EnergyType } from '../../catalog/types'
@@ -156,7 +156,7 @@ defineCard('DLR-45', { attacks: { 'Chaos Crawler': {
 defineCard('JTG-96', { attacks: { *'Thieving Swipe'(a) {
   damageActive(a, a.base)
   const hand = a.s.players[a.opp].hand
-  log(a, a.opp, `Reveals their hand: ${hand.map(u => nameOf(a, u)).join(', ') || 'empty'}.`)
+  revealHand(a)
   const [uid] = yield* chooseCards(a, { title: 'Put a card on the bottom of their deck', options: hand })
   if (uid !== undefined) moveCards(a, [uid], 'deckBottom')
 } } })

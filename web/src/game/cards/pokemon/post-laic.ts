@@ -5,7 +5,7 @@
 import {
   addMarker, applyCondition, attachEnergy, chooseCards, coin, chooseEnergy, choosePokemon, damage, damageActive, defineCard,
   defineMarker, discardAllEnergy, discardAttached, discardFromHand, draw, flip, flips, gust, heal, knockOut, log,
-  matching, maxHp, may, moveCards, other, moveEnergy, nameOf, placeCounters, reaches, searchDeck, searchToBench, sel,
+  matching, maxHp, may, moveCards, other, moveEnergy, nameOf, placeCounters, reaches, revealHand, searchDeck, searchToBench, sel,
   searchToHand, selfDamage, shuffleDeck, switchOwn, thisTurn, type AttackX, type Ctx, type Source,
 } from '../fx'
 import { abilityOff } from '../../engine/modifiers'
@@ -235,7 +235,7 @@ defineCard('MEG-86', { attacks: {
   *'Claw of Darkness'(a) {
     damageActive(a, a.base)
     const hand = a.s.players[a.opp].hand
-    log(a, a.opp, `Reveals their hand: ${hand.map(u => nameOf(a, u)).join(', ') || 'empty'}.`)
+    revealHand(a)
     yield* discardFromHand(a, { player: a.opp, chooser: a.me, min: Math.min(1, hand.length), max: 1, title: 'Discard a card from your opponent\'s hand' })
   },
 } })

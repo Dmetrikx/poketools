@@ -7,7 +7,8 @@ export {
   retreatCost, shuffleDeck, slotName, thisTurn, topCard,
 } from '../engine/rules'
 export { isOver } from '../engine/turn'
-export { coin, shuffleInPlace } from '../engine/rng'
+export { coin } from '../engine/rng'
+export { reveal, shuffleCards } from '../engine/knowledge'
 export type {
   AbilityImpl, AttackImpl, AttackX, CardImpl, DamageEvent, EffectReach, EnergyImpl, KnockOutEvent, Modifier,
   Source, TrainerImpl, X,

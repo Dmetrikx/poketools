@@ -4,7 +4,7 @@ import {
   addMarker, applyCondition, attachEnergy, bottomCards, canPlayCard, chooseCards, chooseOption, choosePokemon, defineCard, defineMarker,
   devolve, discardAttached, discardFromHand, discardStadium, draw, evolveWith, flip, gust, heal, isFirstTurn,
   log, matching, moveCards, moveEnergy, nameOf, removePokemon, searchDeck, searchToBench, searchToHand, sel,
-  shuffleDeck, shuffleHandIntoDeck, shuffleInPlace, switchOwn, topCards, handToDeckBottom, type Slot, type X,
+  showInHand, shuffleDeck, shuffleCards, shuffleHandIntoDeck, switchOwn, topCards, handToDeckBottom, type Slot, type X,
 } from '../fx'
 import { cardsNamed, fromDiscard, searchEach } from '../helpers'
 import type { CardFilter } from '../../effects/select'
@@ -22,7 +22,7 @@ const handOthers = (x: X) => x.s.players[x.me].hand.filter(u => u !== x.card).le
 function* lookAndTake(x: X, looked: number[], filter: CardFilter, max: number, title: string) {
   const picks = yield* chooseCards(x, { title, options: matching(x, looked, filter), min: 0, max })
   moveCards(x, picks, 'hand')
-  if (picks.length) log(x, x.me, `Puts ${picks.map(u => nameOf(x, u)).join(', ')} into their hand.`)
+  showInHand(x, picks)
   shuffleDeck(x, x.me)
 }
 
@@ -258,7 +258,7 @@ defineCard('JTG-156', { trainer: { *play(x) {
   const pl = x.s.players[x.me]
   const prizes = pl.prizes.splice(0)
   const n = prizes.length
-  shuffleInPlace(x.s, prizes)
+  shuffleCards(x.s, prizes)
   pl.deck.push(...prizes)
   pl.prizes = pl.deck.splice(0, Math.min(n, pl.deck.length))
   log(x, x.me, `Replaces their ${n} Prize cards.`)

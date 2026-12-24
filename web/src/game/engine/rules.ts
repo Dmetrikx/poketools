@@ -1,7 +1,7 @@
 import type { CatalogAttack, CatalogCard, EnergyType } from '../catalog/types'
 import type { WeaknessResistance } from '../catalog/types'
+import { shuffleCards } from './knowledge'
 import { allowed, each, implOf } from './modifiers'
-import { shuffleInPlace } from './rng'
 import type { Ctx, GameState, PlayerId, PlayerState, Slot, TurnRecord } from './types'
 
 // Queries and small state changes shared by every procedure. The effect
@@ -264,7 +264,7 @@ export function draw(ctx: Ctx, p: PlayerId, n: number): number {
 }
 
 export function shuffleDeck(ctx: Ctx, p: PlayerId): void {
-  shuffleInPlace(ctx.s, ctx.s.players[p].deck)
+  shuffleCards(ctx.s, ctx.s.players[p].deck)
 }
 
 export function clearConditions(slot: Slot): void {

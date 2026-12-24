@@ -29,6 +29,7 @@ export function cloneState(s: GameState): GameState {
     history: s.history.map(cloneTurn),
     resolving: s.resolving.slice(),
     usedOnce: s.usedOnce.slice(),
+    known: s.known.slice(),
   } satisfies Required<GameState>
 }
 
