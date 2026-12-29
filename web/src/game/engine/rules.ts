@@ -94,9 +94,17 @@ export function isFirstTurn(ctx: Ctx, p: PlayerId): boolean {
 // ── stats ────────────────────────────────────────────────────────────────
 
 export function maxHp(ctx: Ctx, slot: Slot): number {
-  let hp = topCard(ctx, slot).hp ?? 0
-  for (const [src, f] of each(ctx, 'hp')) hp += f(src, ctx, slot)
-  return Math.max(0, hp)
+  return maxHps(ctx, [slot])[0]
+}
+
+/** The same for several Pokémon, looking for the effects in play only once. */
+export function maxHps(ctx: Ctx, slots: readonly Slot[]): number[] {
+  const changes = each(ctx, 'hp')
+  return slots.map(slot => {
+    let hp = topCard(ctx, slot).hp ?? 0
+    for (const [src, f] of changes) hp += f(src, ctx, slot)
+    return Math.max(0, hp)
+  })
 }
 
 export function remainingHp(ctx: Ctx, slot: Slot): number {
