@@ -4,7 +4,7 @@ import type { FixtureDeck } from './catalog/types'
 import { E, answers, db, drive, play, setup, uid } from './cards/testkit'
 import { runStep } from './engine/game'
 import { HIDDEN, knownTo, viewFor } from './engine/knowledge'
-import { allZoneCards } from './engine/rules'
+import { allZoneCards, isBasicPokemon } from './engine/rules'
 import { fixtureDeck } from './engine/testing'
 import type { GameState, PlayerId } from './engine/types'
 import { legalActions, randomAction, randomAnswer, replay, seededRandom, Sim } from './headless'
@@ -92,6 +92,62 @@ describe('worlds', () => {
         step(sim, rand)
       }
     }
+  })
+
+  /** What a player could take the cards to be who thinks the other deck is `list`: the cards they know, and the first ones of the list. */
+  function guess(sim: Sim, p: PlayerId, list: string[]): GameState['cards'] {
+    const known = knownTo(sim.state, p)
+    const left = [...list].sort((a, b) => Number(isBasicPokemon(db.card(b))) - Number(isBasicPokemon(db.card(a))))
+    return sim.state.cards.map((c, uid) => (c.owner === p || known[uid] ? c : { owner: c.owner, cardId: left.shift()! }))
+  }
+  const listOf = (cards: GameState['cards'], owner: PlayerId) => cards.filter(c => c.owner === owner).map(c => c.cardId).sort()
+
+  it('can be dealt from a guess at the other decklist, without a trace in what the player sees', () => {
+    for (let i = 0; i < decks.length; i += 4) {
+      const sim = start(i, (i + 11) % decks.length, i + 70)
+      const other = fixtureDeck(decks[(i + 5) % decks.length])
+      const rand = seededRandom(i + 70)
+      for (let n = 0; !sim.over && n < 250; n++) {
+        for (const p of sim.prompt ? [sim.player] : ([0, 1] as PlayerId[])) {
+          const cards = guess(sim, p, other)
+          const world = sim.world(p, n, cards)
+          const [seen, view] = [world.view(p), sim.view(p)]
+          expect(seen.state).toEqual({ ...view.state, cards })
+          expect(seen.unseen[p]).toEqual(view.unseen[p])
+          expect(listOf(world.state.cards, p === 0 ? 1 : 0)).toEqual(listOf(cards, p === 0 ? 1 : 0))
+          expect(world.fork().state).toEqual(world.state)
+          if (!sim.prompt && p === sim.player) expect(world.actions()).toEqual(sim.actions())
+          // Which cards are really there makes no difference, and neither does the real list.
+          const elsewhere = sim.world(p, n + 1000, guess(sim, p, fixtureDeck(decks[(i + 8) % decks.length])))
+          expect(elsewhere.world(p, n, cards).state).toEqual(world.state)
+        }
+        step(sim, rand)
+      }
+    }
+  })
+
+  it('can be played to the end when dealt from a guess', () => {
+    for (let i = 0; i < 12; i++) {
+      const sim = start(i * 3, (i * 5 + 1) % decks.length, i + 90)
+      const rand = seededRandom(i)
+      for (let n = 0; !sim.over; n++) {
+        if (n % 9 === 0) {
+          const world = sim.world(sim.player, n, guess(sim, sim.player, fixtureDeck(decks[(i * 7 + 3) % decks.length])))
+          const r = seededRandom(n)
+          for (let k = 0; !world.over && k < 1000; k++) step(world, r)
+          expect(world.over).toBe(true)
+        }
+        step(sim, rand)
+      }
+    }
+  })
+
+  it('refuse a guess that is wrong about a card the player knows', () => {
+    const sim = new Sim(db, setup({ p0: { active: DREEPY }, p1: { active: GOLDEEN, hand: [DRAKLOAK] } }))
+    const swap = (uid: number) => sim.state.cards.map((c, u) => (u === uid ? { ...c, cardId: E.P } : c))
+    expect(() => sim.world(0, 1, swap(sim.state.players[1].active!.id))).toThrow(/doesn't fit/)
+    expect(() => sim.world(0, 1, swap(sim.state.players[1].hand[0]))).not.toThrow()
+    expect(() => sim.world(1, 1, swap(sim.state.players[1].hand[0]))).toThrow(/doesn't fit/)
   })
 
   it('can be played to the end from any point, prompts included', () => {
