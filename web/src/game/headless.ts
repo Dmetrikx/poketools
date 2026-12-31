@@ -35,6 +35,8 @@ interface Deal {
   to: number[]
   player: PlayerId
   rng: number
+  /** What the cards are from here on, if they came from another list. */
+  cards?: GameState['cards']
 }
 
 /** The step being played: enough to run it again from the state before it. */
@@ -131,21 +133,27 @@ export class Sim {
    * random: hidden cards change places within their owner's half, and coin
    * flips and shuffles to come are new. The player's view of it is the same
    * as their view of the real game.
+   *
+   * With `cards`, the hidden cards are those instead: for a player who
+   * doesn't know the other decklist and can only guess it. It's `state.cards`
+   * with other ids for cards the player doesn't know. Reuse the array for as
+   * long as the guess stays the same: what a deck can do is remembered by it.
    */
-  world(player: PlayerId, seed: number): Sim {
+  world(player: PlayerId, seed: number, cards?: GameState['cards']): Sim {
+    if (cards) this.checkGuess(player, cards)
     const rand = seededRandom(seed)
-    const to = this.newDeal(player, rand)
+    const to = this.newDeal(player, rand, cards ?? this.s.cards)
     const rng = Math.floor(rand() * 4294967296) >>> 0
     const { current } = this
     if (!current) {
       const s = cloneState(this.s)
-      deal(s, { to, player, rng })
+      deal(s, { to, player, rng, cards })
       return new Sim(this.db, s)
     }
     // Take the step to the same prompt, then deal again there: what the
     // step has shown so far stays as it was.
     const sim = new Sim(this.db, current.before)
-    sim.run({ ...current, answers: [...current.answers], deals: [...current.deals, { after: current.answers.length, to, player, rng }] })
+    sim.run({ ...current, answers: [...current.answers], deals: [...current.deals, { after: current.answers.length, to, player, rng, cards }] })
     return sim
   }
 
@@ -177,13 +185,21 @@ export class Sim {
     this.proc = null
   }
 
+  /** A guess can't be wrong about a card the player knows, or the world wouldn't look the same to them. */
+  private checkGuess(player: PlayerId, cards: GameState['cards']): void {
+    const known = knownTo(this.s, player)
+    const fits = cards.length === this.s.cards.length
+      && this.s.cards.every((c, uid) => cards[uid].owner === c.owner && (!known[uid] || cards[uid].cardId === c.cardId))
+    if (!fits) throw new Error(`the guess doesn't fit what player ${player} knows`)
+  }
+
   /**
    * For each uid, the card that takes its place in a new deal the player
    * can't tell from this one. It's worked out from the places to fill and the
    * cards that could be there, never from which card is really where, so not
    * even the choice of world for a seed gives anything away.
    */
-  private newDeal(player: PlayerId, rand: () => number): number[] {
+  private newDeal(player: PlayerId, rand: () => number, list: GameState['cards']): number[] {
     const { s } = this
     const known = knownTo(s, player)
     const to = s.cards.map((_, uid) => uid)
@@ -196,7 +212,8 @@ export class Sim {
       return uids
     }
     const fill = (places: number[], cards: number[]) => places.forEach((u, i) => { to[u] = cards[i] })
-    const basic = (u: number) => isBasicPokemon(this.db.card(s.cards[u].cardId))
+    const basicIn = (cards: GameState['cards']) => (u: number) => isBasicPokemon(this.db.card(cards[u].cardId))
+    const basic = basicIn(list)
     const hidden = (uids: number[]) => uids.filter(u => !known[u])
     for (const { active, bench, hand, deck, prizes } of s.players) {
       // The only hidden Pokémon are the ones face down during setup.
@@ -204,7 +221,8 @@ export class Sim {
       const inHand = hidden(hand)
       const places = [...faceDown, ...inHand, ...hidden(deck), ...hidden(prizes)]
       // A kept opening hand has a Basic in it, and mulligans are public.
-      const kept = s.phase === 'setup' && !faceDown.length && inHand.some(basic) && !hand.some(u => known[u] && basic(u))
+      const kept = s.phase === 'setup' && !faceDown.length && inHand.some(basicIn(s.cards)) && !hand.some(u => known[u] && basic(u))
+      if (places.filter(basic).length < Math.max(faceDown.length, Number(kept))) throw new Error('the guess has too few Basic Pokémon')
       let cards: number[]
       do {
         cards = shuffled(places)
@@ -235,7 +253,8 @@ function inOrder(uids: readonly number[], size: number): number[] {
  * Swaps hidden cards for the ones that take their places. It edits the lists
  * a state already has, because a step waiting on a prompt holds on to them.
  */
-function deal(s: GameState, { to, player, rng }: Omit<Deal, 'after'>): void {
+function deal(s: GameState, { to, player, rng, cards }: Omit<Deal, 'after'>): void {
+  if (cards) s.cards = cards
   const move = (uids: number[]) => uids.forEach((u, i) => { uids[i] = to[u] })
   for (const pl of s.players) {
     for (const zone of [pl.deck, pl.hand, pl.prizes]) move(zone)
