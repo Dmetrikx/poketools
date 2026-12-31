@@ -9,10 +9,16 @@ import type { CardFilter } from '../effects/select'
 import type { Proc } from '../engine/types'
 
 const byName = new Map<string, CatalogCard[]>()
+/** What evolves from each Pokémon. */
+const evolutions = new Map<string, CatalogCard[]>()
+const put = (map: Map<string, CatalogCard[]>, name: string, c: CatalogCard) => {
+  const list = map.get(name)
+  if (list) list.push(c)
+  else map.set(name, [c])
+}
 for (const c of cardsJson as CatalogCard[]) {
-  const list = byName.get(c.name) ?? []
-  list.push(c)
-  byName.set(c.name, list)
+  put(byName, c.name, c)
+  if (c.evolveFrom !== undefined) put(evolutions, c.evolveFrom, c)
 }
 
 /** Catalog cards with this name (several prints / texts). */
@@ -22,7 +28,7 @@ export function cardsNamed(name: string): CatalogCard[] {
 
 /** Is there a known card, passing the filter, that evolves from this name? (Not whether the deck has one.) */
 export function evolvesInto(name: string, filter: CardFilter): boolean {
-  return (cardsJson as CatalogCard[]).some(c => c.evolveFrom === name && filter(c))
+  return evolutions.get(name)?.some(c => filter(c)) ?? false
 }
 
 /**

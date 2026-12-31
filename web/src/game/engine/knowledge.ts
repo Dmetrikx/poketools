@@ -1,5 +1,5 @@
 import { shuffleInPlace } from './rng'
-import type { GameState, PlayerId, PlayerState, Slot } from './types'
+import type { CardRef, GameState, PlayerId, PlayerState, Slot } from './types'
 
 // Who knows which card is where. The rules never read this: it's what lets
 // `viewFor` show one player's side of the game without giving away the rest.
@@ -105,6 +105,21 @@ export interface View {
   unseen: [string[], string[]]
 }
 
+// Every state of a game shares its list of cards, so they're put in order once.
+const orders = new WeakMap<CardRef[], number[]>()
+
+/** Every uid, sorted by card id. */
+function byCardId(cards: CardRef[]): number[] {
+  let order = orders.get(cards)
+  // A list grows while a game is being dealt.
+  if (order?.length !== cards.length) {
+    const id = (uid: number) => cards[uid].cardId
+    order = cards.map((_, uid) => uid).sort((a, b) => (id(a) < id(b) ? -1 : Number(id(a) > id(b))))
+    orders.set(cards, order)
+  }
+  return order
+}
+
 export function viewFor(s: GameState, me: PlayerId): View {
   const known = knownTo(s, me)
   const opponent = otherPlayer(me)
@@ -119,9 +134,7 @@ export function viewFor(s: GameState, me: PlayerId): View {
   })) as [PlayerState, PlayerState]
 
   const unseen: [string[], string[]] = [[], []]
-  s.cards.forEach((c, uid) => { if (!known[uid]) unseen[c.owner].push(c.cardId) })
-  unseen[0].sort()
-  unseen[1].sort()
+  for (const uid of byCardId(s.cards)) if (!known[uid]) unseen[s.cards[uid].owner].push(s.cards[uid].cardId)
 
   let prompt = s.pendingPrompt?.player === me ? s.pendingPrompt : null
   // A search lists its options in deck order, which the player isn't told.
