@@ -5,9 +5,9 @@ import { ask } from './prompt'
 import { coin } from './rng'
 import {
   HAND_SIZE, PRIZES, benchLimit, cardOf, clearConditions, discardSlot, draw, inPlay, isBasicPokemon,
-  log, maxHp, newSlot, other, prizeValue, shuffleDeck, slotName, slotOwner, takeFromZone, thisTurn, topCard,
+  log, maxHps, newSlot, other, prizeValue, shuffleDeck, slotName, slotOwner, takeFromZone, thisTurn, topCard,
 } from './rules'
-import type { Ctx, GameState, PlayerId, Proc, Slot } from './types'
+import type { Ctx, GameState, PlayerId, Proc } from './types'
 
 const MAX_MULLIGANS = 100
 
@@ -175,10 +175,9 @@ export function endGame(ctx: Ctx, winner: PlayerId | 'draw'): void {
  */
 export function* resolveKnockOuts(ctx: Ctx, when: 'turn' | 'attack' | 'checkup' = 'turn'): Proc {
   const s = ctx.s
-  const knocked: Slot[] = []
-  for (const p of [0, 1] as PlayerId[]) {
-    for (const slot of inPlay(s.players[p])) if (slot.damage >= maxHp(ctx, slot)) knocked.push(slot)
-  }
+  const slots = [...inPlay(s.players[0]), ...inPlay(s.players[1])]
+  const hps = maxHps(ctx, slots)
+  const knocked = slots.filter((slot, i) => slot.damage >= hps[i])
   if (!knocked.length && s.players.every(pl => pl.active)) return
 
   const prizesFor: [number, number] = [0, 0]

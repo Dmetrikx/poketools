@@ -203,8 +203,8 @@ export class Sim {
     const { s } = this
     const known = knownTo(s, player)
     const to = s.cards.map((_, uid) => uid)
-    const shuffled = (uids: number[]) => {
-      uids.sort((a, b) => a - b)
+    const shuffled = (cards: number[]) => {
+      const uids = inOrder(cards, s.cards.length)
       for (let i = uids.length - 1; i > 0; i--) {
         const j = Math.floor(rand() * (i + 1));
         [uids[i], uids[j]] = [uids[j], uids[i]]
@@ -225,7 +225,7 @@ export class Sim {
       if (places.filter(basic).length < Math.max(faceDown.length, Number(kept))) throw new Error('the guess has too few Basic Pokémon')
       let cards: number[]
       do {
-        cards = shuffled([...places])
+        cards = shuffled(places)
       } while (kept && !cards.slice(0, inHand.length).some(basic))
       // A face-down Pokémon is a Basic.
       faceDown.forEach((_, i) => {
@@ -238,6 +238,15 @@ export class Sim {
     }
     return to
   }
+}
+
+/** Cards by uid. Each is there once and below `size`, so they needn't be compared. This runs for every world. */
+function inOrder(uids: readonly number[], size: number): number[] {
+  const there = new Uint8Array(size)
+  for (const u of uids) there[u] = 1
+  const out: number[] = []
+  for (let u = 0; u < size; u++) if (there[u]) out.push(u)
+  return out
 }
 
 /**
